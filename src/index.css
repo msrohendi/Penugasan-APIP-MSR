@@ -1,0 +1,233 @@
+@import "tailwindcss";
+
+@theme {
+  /* Colors from Stitch Design System */
+  --color-sidebar: #101B3D;
+  --color-on-sidebar: #FFFFFF;
+  --color-primary: #2457D6;
+  --color-on-primary: #FFFFFF;
+  --color-primary-container: #EFF0FF;
+  --color-on-primary-container: #00164D;
+  --color-secondary: #3978E8;
+  --color-on-secondary: #111111;
+  --color-background: #F4F6FB;
+  --color-on-background: #17233F;
+  --color-surface: #FFFFFF;
+  --color-on-surface: #17233F;
+  --color-surface-variant: #F4F6FB;
+  --color-on-surface-variant: #687183;
+  --color-outline: #E5E9F2;
+  --color-hover-tint: #EFF4FF;
+  --color-navy-header: #101B3D;
+  --color-on-navy-header: #FFFFFF;
+  --color-success: #18A66A;
+  --color-on-success: #0C2B1D;
+  --color-success-container: #E8F8F1;
+  --color-on-success-container: #0A4A2F;
+  --color-warning: #F59E0B;
+  --color-on-warning: #17233F;
+  --color-warning-container: #FEF3C7;
+  --color-on-warning-container: #78350F;
+  --color-danger: #E65353;
+  --color-on-danger: #FFFFFF;
+  --color-danger-container: #FEE2E2;
+  --color-on-danger-container: #7F1D1D;
+  --color-accent-purple: #7652D6;
+  --color-on-accent-purple: #FFFFFF;
+  --color-accent-purple-container: #F3EFFE;
+  --color-on-accent-purple-container: #3B1E8C;
+  --color-accent-cyan: #20B8C4;
+  --color-on-accent-cyan: #17233F;
+  --color-accent-cyan-container: #E6F8FA;
+  --color-on-accent-cyan-container: #0B4F55;
+  --color-draft-surface: #F1F5F9;
+  --color-on-draft-surface: #475569;
+
+  /* Border Radii */
+  --radius-sm: 6px;
+  --radius-DEFAULT: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-full: 9999px;
+
+  /* Spacing Tokens */
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-section: 24px;
+  --spacing-page-margin: 24px;
+
+  /* Font Families */
+  --font-display: "Wix Madefor Display", sans-serif;
+  --font-headline: "Wix Madefor Display", sans-serif;
+  --font-title: "Instrument Sans", sans-serif;
+  --font-body: "Instrument Sans", sans-serif;
+  --font-label: "Instrument Sans", sans-serif;
+  --font-mono: "Spline Sans Mono", monospace;
+
+  /* Custom Shadows */
+  --shadow-card: 0 1px 2px 0 rgba(16, 27, 61, 0.04);
+  --shadow-elevated: 0 4px 16px -4px rgba(16, 27, 61, 0.08);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-body);
+    background-color: var(--color-background);
+    color: var(--color-on-background);
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+/* Custom typographic utility classes matching Stitch tokens */
+.text-display-lg {
+  font-size: 36px;
+  line-height: 42px;
+  letter-spacing: -0.5px;
+  font-weight: 700;
+}
+
+.text-display-lg-mobile {
+  font-size: 28px;
+  line-height: 34px;
+  letter-spacing: -0.25px;
+  font-weight: 700;
+}
+
+.text-headline-lg {
+  font-size: 24px;
+  line-height: 32px;
+  letter-spacing: -0.25px;
+  font-weight: 700;
+}
+
+.text-headline-md {
+  font-size: 18px;
+  line-height: 26px;
+  letter-spacing: -0.15px;
+  font-weight: 700;
+}
+
+.text-title-md {
+  font-size: 15px;
+  line-height: 22px;
+  letter-spacing: 0px;
+  font-weight: 600;
+}
+
+.text-body-md {
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0px;
+  font-weight: 400;
+}
+
+.text-body-sm {
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: 0px;
+  font-weight: 400;
+}
+
+.text-label-lg {
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: 0.1px;
+  font-weight: 600;
+}
+
+.text-label-sm {
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.4px;
+  font-weight: 600;
+}
+
+.text-mono-sm {
+  font-size: 12px;
+  line-height: 18px;
+  letter-spacing: 0px;
+  font-weight: 500;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Subtle scrollbar for sidebar and tables */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(104, 113, 131, 0.25);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(104, 113, 131, 0.45);
+}
+
+/* Official-style Sign in with Google button */
+.gsi-material-button {
+  -webkit-appearance: none;
+  appearance: none;
+  background-color: #ffffff;
+  border: 1px solid #747775;
+  border-radius: 6px;
+  box-sizing: border-box;
+  color: #1f1f1f;
+  cursor: pointer;
+  font-family: "Instrument Sans", sans-serif;
+  font-size: 14px;
+  height: 40px;
+  letter-spacing: 0.25px;
+  outline: none;
+  overflow: hidden;
+  padding: 0 14px;
+  position: relative;
+  text-align: center;
+  transition: background-color 0.2s, border-color 0.2s, box-shadow 0.2s;
+  vertical-align: middle;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-weight: 600;
+}
+
+.gsi-material-button:hover:not(:disabled) {
+  box-shadow: 0 1px 2px 0 rgba(60, 64, 67, 0.2), 0 1px 3px 1px rgba(60, 64, 67, 0.1);
+  background-color: #f8fafc;
+}
+
+.gsi-material-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.gsi-material-button-icon {
+  height: 18px;
+  width: 18px;
+  flex-shrink: 0;
+}
+

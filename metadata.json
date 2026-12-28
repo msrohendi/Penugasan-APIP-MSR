@@ -1,0 +1,6 @@
+{
+  "name": "PENUGASAN APIP SUMEDANG",
+  "description": "Sistem Informasi Manajemen Penugasan APIP Inspektorat Daerah Kabupaten Sumedang untuk pengusulan, verifikasi, persetujuan berjenjang, penerbitan Nomor SP, dan generator dokumen resmi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

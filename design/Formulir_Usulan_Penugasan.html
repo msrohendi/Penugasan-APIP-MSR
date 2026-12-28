@@ -1,0 +1,629 @@
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Formulir Usulan Penugasan — PENUGASAN APIP SUMEDANG</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="3ba2e9ada0c18b0d===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'sidebar': '#101B3D',
+        'on-sidebar': '#FFFFFF',
+        'primary': '#2457D6',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EFF0FF',
+        'on-primary-container': '#00164D',
+        'secondary': '#3978E8',
+        'on-secondary': '#111111',
+        'background': '#F4F6FB',
+        'on-background': '#17233F',
+        'surface': '#FFFFFF',
+        'on-surface': '#17233F',
+        'surface-variant': '#F4F6FB',
+        'on-surface-variant': '#687183',
+        'outline': '#E5E9F2',
+        'hover-tint': '#EFF4FF',
+        'navy-header': '#101B3D',
+        'on-navy-header': '#FFFFFF',
+        'success': '#18A66A',
+        'on-success': '#2B2B2B',
+        'success-container': '#E8F8F1',
+        'on-success-container': '#0A4A2F',
+        'warning': '#F59E0B',
+        'on-warning': '#17233F',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'danger': '#E65353',
+        'on-danger': '#1E1E1E',
+        'danger-container': '#FEE2E2',
+        'on-danger-container': '#7F1D1D',
+        'accent-purple': '#7652D6',
+        'on-accent-purple': '#FFFFFF',
+        'accent-purple-container': '#F3EFFE',
+        'on-accent-purple-container': '#3B1E8C',
+        'accent-cyan': '#20B8C4',
+        'on-accent-cyan': '#17233F',
+        'accent-cyan-container': '#E6F8FA',
+        'on-accent-cyan-container': '#0B4F55',
+        'draft-surface': '#F1F5F9',
+        'on-draft-surface': '#475569',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '24px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Wix Madefor Display"', 'sans-serif'],
+        'headline': ['"Wix Madefor Display"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '700' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    [hidden] { display: none !important; }
+    .sidebar-collapsed { width: 80px !important; }
+    .sidebar-collapsed .nav-label,
+    .sidebar-collapsed .brand-text,
+    .sidebar-collapsed .sidebar-note { display: none; }
+    .sidebar-collapsed .nav-item { justify-content: center; padding-left: 0; padding-right: 0; }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+
+  <div class="min-h-screen flex flex-col lg:flex-row">
+    <!-- Mobile Drawer Backdrop -->
+    <div id="mobile-backdrop" onclick="toggleMobileSidebar()" class="fixed inset-0 bg-sidebar/60 z-30 hidden lg:hidden"></div>
+
+    <!-- Sidebar Kiri (Navy Gelap #101B3D) -->
+    <aside id="app-sidebar" class="fixed lg:sticky top-0 left-0 z-40 w-64 min-h-screen bg-sidebar text-on-sidebar flex flex-col justify-between shrink-0 transition-transform duration-surface-enter ease-surface-enter -translate-x-full lg:translate-x-0">
+      <div>
+        <!-- Brand Header -->
+        <div class="h-16 px-gutter-md flex items-center justify-between border-b border-on-sidebar/10">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-9 h-9 rounded bg-gradient-to-br from-primary to-secondary flex items-center justify-center shrink-0">
+              <i data-lucide="shield-check" class="w-5 h-5 text-on-primary" aria-hidden="true"></i>
+            </div>
+            <div class="brand-text min-w-0">
+              <div data-design-text-token="title-md" class="font-title text-title-md text-on-sidebar leading-tight">PENUGASAN APIP</div>
+              <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-sidebar/70">Kab. Sumedang</div>
+            </div>
+          </div>
+          <button type="button" onclick="toggleDesktopSidebar()" aria-label="Perkecil atau perlebar sidebar" class="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded text-on-sidebar/70 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="panel-left-close" class="w-4 h-4" aria-hidden="true"></i>
+          </button>
+          <button type="button" onclick="toggleMobileSidebar()" aria-label="Tutup menu navigasi" class="lg:hidden inline-flex items-center justify-center w-8 h-8 rounded text-on-sidebar/70 hover:text-on-sidebar">
+            <i data-lucide="x" class="w-5 h-5" aria-hidden="true"></i>
+          </button>
+        </div>
+
+        <!-- Menu Navigasi (12 Item Sesuai Prompt) -->
+        <nav aria-label="Navigasi utama" class="p-3 flex flex-col gap-1">
+          <a href="../dashboard-utama/DashboardUtama.html" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md text-on-sidebar/80 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="body-sm" class="nav-label font-body text-body-sm">Dashboard</span>
+          </a>
+          <a href="#" aria-current="page" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md bg-primary text-on-primary shadow-sm">
+            <i data-lucide="file-plus-2" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="label-lg" class="nav-label font-label text-label-lg">Usulan Penugasan</span>
+          </a>
+          <a href="../dashboard-utama/DashboardUtama.html#daftar-penugasan" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md text-on-sidebar/80 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="clipboard-list" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="body-sm" class="nav-label font-body text-body-sm">Daftar Penugasan</span>
+          </a>
+          <a href="#verifikasi" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md text-on-sidebar/80 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="file-check-2" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="body-sm" class="nav-label font-body text-body-sm">Verifikasi Administrasi</span>
+          </a>
+          <a href="#persetujuan-irban" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md text-on-sidebar/80 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="user-check" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="body-sm" class="nav-label font-body text-body-sm">Persetujuan Irban</span>
+          </a>
+          <a href="#persetujuan-inspektur" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md text-on-sidebar/80 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="shield-check" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="body-sm" class="nav-label font-body text-body-sm">Persetujuan Inspektur</span>
+          </a>
+          <a href="#nomor-sp" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md text-on-sidebar/80 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="hash" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="body-sm" class="nav-label font-body text-body-sm">Administrasi Nomor SP</span>
+          </a>
+          <a href="#generator-dokumen" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md text-on-sidebar/80 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="file-text" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="body-sm" class="nav-label font-body text-body-sm">Generator Dokumen</span>
+          </a>
+          <a href="#monitoring" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md text-on-sidebar/80 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="activity" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="body-sm" class="nav-label font-body text-body-sm">Monitoring Penugasan</span>
+          </a>
+          <a href="#arsip-digital" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md text-on-sidebar/80 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="folder-archive" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="body-sm" class="nav-label font-body text-body-sm">Arsip Digital</span>
+          </a>
+          <a href="#master-data" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md text-on-sidebar/80 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="database" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="body-sm" class="nav-label font-body text-body-sm">Master Data</span>
+          </a>
+          <a href="#pengaturan" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md text-on-sidebar/80 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="settings" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="body-sm" class="nav-label font-body text-body-sm">Pengaturan</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Catatan Instansi -->
+      <div class="sidebar-note p-gutter-md">
+        <div class="rounded-md bg-on-sidebar/10 border border-on-sidebar/10 p-3.5 text-center">
+          <div class="w-8 h-8 rounded-full bg-warning/20 text-warning mx-auto mb-2 flex items-center justify-center">
+            <i data-lucide="award" class="w-4 h-4" aria-hidden="true"></i>
+          </div>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-sidebar/90 text-pretty">
+            Inspektorat Daerah Kabupaten Sumedang • Single Source of Truth
+          </p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- Header Utama Minimalis Putih -->
+      <header class="sticky top-0 z-20 bg-surface border-b border-outline px-gutter-md lg:px-gutter-lg py-3 flex flex-wrap items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-3">
+          <button type="button" onclick="toggleMobileSidebar()" aria-label="Buka menu navigasi" class="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded border border-outline text-on-surface hover:bg-hover-tint">
+            <i data-lucide="menu" class="w-5 h-5" aria-hidden="true"></i>
+          </button>
+          <div>
+            <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 text-on-surface-variant mb-0.5">
+              <a href="../dashboard-utama/DashboardUtama.html" data-design-text-token="label-sm" class="font-label text-label-sm hover:text-primary">Beranda</a>
+              <i data-lucide="chevron-right" class="w-3.5 h-3.5" aria-hidden="true"></i>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Usulan Penugasan</span>
+            </nav>
+            <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">FORMULIR USULAN PENUGASAN</h1>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded border border-outline bg-background">
+            <i data-lucide="calendar" class="w-4 h-4 text-primary" aria-hidden="true"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface tabular-nums">TA 2026</span>
+          </div>
+
+          <button data-component-id="button-icon-ghost" data-component-type="button" data-component-variant="icon" type="button" aria-label="Notifikasi penugasan (4 belum dibaca)" class="relative inline-flex items-center justify-center w-10 h-10 rounded bg-surface text-on-surface border border-outline hover:bg-hover-tint transition-colors duration-state-change">
+            <i data-lucide="bell" class="w-4 h-4" aria-hidden="true"></i>
+            <span aria-hidden="true" class="absolute -top-1.5 -right-1.5 inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-danger text-on-danger font-label text-label-sm tabular-nums">4</span>
+          </button>
+
+          <div class="flex items-center gap-2.5 pl-3 border-l border-outline">
+            <div class="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-lg shrink-0">
+              RM
+            </div>
+            <div class="hidden md:block text-left">
+              <div data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface leading-tight">Rina Marlina, S.E.</div>
+              <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Pengusul • Irban II</div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Konten Formulir Bertahap -->
+      <main class="flex-1 p-gutter-md lg:p-gutter-lg max-w-6xl w-full mx-auto flex flex-col gap-section">
+
+        <!-- Notifikasi Status (Toast / Alert) -->
+        <div id="wizard-alert" hidden role="status" class="rounded-lg border border-success bg-success-container text-on-success-container px-gutter-md py-3 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <i data-lucide="check-circle-2" class="w-5 h-5 shrink-0" aria-hidden="true"></i>
+            <span id="wizard-alert-text" data-design-text-token="body-md" class="font-body text-body-md">Draft usulan penugasan berhasil disimpan.</span>
+          </div>
+          <button type="button" onclick="hideAlert()" aria-label="Tutup notifikasi" class="p-1 rounded hover:bg-surface/50">
+            <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
+          </button>
+        </div>
+
+        <!-- Indikator Tahapan Horizontal & Progres -->
+        <section aria-label="Tahapan pengisian formulir" class="bg-surface rounded-lg border border-outline p-gutter-lg shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Progres Pengisian Usulan</span>
+            <span id="progress-label" data-design-text-token="label-lg" class="font-label text-label-lg text-primary tabular-nums">Langkah 1 dari 5 (20%)</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-background overflow-hidden mb-gutter-lg">
+            <div id="progress-bar" class="h-full bg-primary rounded-full transition-all duration-surface-enter" style="width: 20%;"></div>
+          </div>
+
+          <ol class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <li>
+              <button type="button" onclick="goToStep(1)" id="step-tab-1" class="w-full flex items-center gap-3 p-3 rounded-md border border-primary bg-primary-container text-on-primary-container text-left">
+                <span id="step-num-1" class="w-7 h-7 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-sm shrink-0 tabular-nums">1</span>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg leading-tight">Informasi Umum</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" onclick="goToStep(2)" id="step-tab-2" class="w-full flex items-center gap-3 p-3 rounded-md border border-outline bg-surface text-on-surface-variant hover:bg-hover-tint text-left">
+                <span id="step-num-2" class="w-7 h-7 rounded-full bg-background text-on-surface-variant flex items-center justify-center font-label text-label-sm shrink-0 tabular-nums">2</span>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg leading-tight">Objek Pemeriksaan (OPD)</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" onclick="goToStep(3)" id="step-tab-3" class="w-full flex items-center gap-3 p-3 rounded-md border border-outline bg-surface text-on-surface-variant hover:bg-hover-tint text-left">
+                <span id="step-num-3" class="w-7 h-7 rounded-full bg-background text-on-surface-variant flex items-center justify-center font-label text-label-sm shrink-0 tabular-nums">3</span>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg leading-tight">Susunan Tim</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" onclick="goToStep(4)" id="step-tab-4" class="w-full flex items-center gap-3 p-3 rounded-md border border-outline bg-surface text-on-surface-variant hover:bg-hover-tint text-left">
+                <span id="step-num-4" class="w-7 h-7 rounded-full bg-background text-on-surface-variant flex items-center justify-center font-label text-label-sm shrink-0 tabular-nums">4</span>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg leading-tight">Jadwal dan Anggaran</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" onclick="goToStep(5)" id="step-tab-5" class="w-full flex items-center gap-3 p-3 rounded-md border border-outline bg-surface text-on-surface-variant hover:bg-hover-tint text-left">
+                <span id="step-num-5" class="w-7 h-7 rounded-full bg-background text-on-surface-variant flex items-center justify-center font-label text-label-sm shrink-0 tabular-nums">5</span>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg leading-tight">Review dan Pengajuan</span>
+              </button>
+            </li>
+          </ol>
+        </section>
+
+        <!-- Card Formulir Multi-Step -->
+        <form id="usulan-form" onsubmit="return false;" class="bg-surface rounded-lg border border-outline p-gutter-lg shadow-sm flex flex-col gap-gutter-lg">
+
+          <!-- LANGKAH 1: Informasi Umum -->
+          <div id="step-panel-1" class="flex flex-col gap-gutter-md">
+            <header class="pb-gutter-md border-b border-outline">
+              <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">1. Informasi Umum Penugasan</h2>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Lengkapi identitas dasar penugasan yang akan menjadi sumber data seluruh dokumen turunan.</p>
+            </header>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+              <label class="flex flex-col gap-1.5">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Nomor Register (Otomatis)</span>
+                <input type="text" value="PA-2026-0149" readonly class="w-full h-11 px-3.5 rounded border border-outline bg-background text-on-surface-variant font-mono text-mono-sm">
+              </label>
+
+              <label class="flex flex-col gap-1.5">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Tahun Anggaran <span class="text-on-danger-container">*</span></span>
+                <select required class="w-full h-11 px-3.5 rounded border border-outline bg-surface text-on-surface font-body text-body-md focus:border-primary focus:ring-2 focus:ring-primary/20">
+                  <option value="2026" selected>2026</option>
+                  <option value="2027">2027</option>
+                </select>
+              </label>
+
+              <label class="flex flex-col gap-1.5">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Jenis Penugasan <span class="text-on-danger-container">*</span></span>
+                <select required class="w-full h-11 px-3.5 rounded border border-outline bg-surface text-on-surface font-body text-body-md focus:border-primary focus:ring-2 focus:ring-primary/20">
+                  <option value="Audit Kinerja">Audit Kinerja</option>
+                  <option value="Audit Ketaatan" selected>Audit Ketaatan</option>
+                  <option value="Reviu">Reviu</option>
+                  <option value="Evaluasi">Evaluasi</option>
+                  <option value="Pemantauan">Pemantauan Tindak Lanjut</option>
+                </select>
+              </label>
+
+              <label class="flex flex-col gap-1.5">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Irban Penanggung Jawab <span class="text-on-danger-container">*</span></span>
+                <select required class="w-full h-11 px-3.5 rounded border border-outline bg-surface text-on-surface font-body text-body-md focus:border-primary focus:ring-2 focus:ring-primary/20">
+                  <option value="Irban I">Irban Wilayah I</option>
+                  <option value="Irban II" selected>Irban Wilayah II</option>
+                  <option value="Irban III">Irban Wilayah III</option>
+                  <option value="Irban Khusus">Irban Khusus</option>
+                </select>
+              </label>
+
+              <label class="flex flex-col gap-1.5 md:col-span-2">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Uraian Penugasan <span class="text-on-danger-container">*</span></span>
+                <input id="input-uraian" type="text" value="Audit Operasional Pelayanan Administrasi Kependudukan Tahun Anggaran 2026" required class="w-full h-11 px-3.5 rounded border border-outline bg-surface text-on-surface font-body text-body-md focus:border-primary focus:ring-2 focus:ring-primary/20">
+              </label>
+
+              <label class="flex flex-col gap-1.5 md:col-span-2">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Dasar Surat Perintah (SP)</span>
+                <textarea rows="3" class="w-full p-3.5 rounded border border-outline bg-surface text-on-surface font-body text-body-md focus:border-primary focus:ring-2 focus:ring-primary/20">Program Kerja Pengawasan Tahunan (PKPT) Inspektorat Daerah Kabupaten Sumedang Tahun 2026 Nomor 700.1/PKPT/2026.</textarea>
+              </label>
+            </div>
+          </div>
+
+          <!-- LANGKAH 2: Objek Pemeriksaan (OPD) -->
+          <div id="step-panel-2" hidden class="flex flex-col gap-gutter-md">
+            <header class="pb-gutter-md border-b border-outline flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">2. Objek Pemeriksaan (OPD)</h2>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Satu penugasan dapat mencakup satu atau lebih OPD beserta pengaturan Review Sheet.</p>
+              </div>
+              <button type="button" class="inline-flex items-center gap-2 px-3.5 py-2 rounded bg-primary-container text-on-primary-container font-label text-label-lg hover:opacity-90">
+                <i data-lucide="plus" class="w-4 h-4" aria-hidden="true"></i>
+                <span>Tambah OPD</span>
+              </button>
+            </header>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+              <label class="flex flex-col gap-1.5">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Pilih OPD Utama</span>
+                <select class="w-full h-11 px-3.5 rounded border border-outline bg-surface text-on-surface font-body text-body-md focus:border-primary focus:ring-2 focus:ring-primary/20">
+                  <option selected>Dinas Kependudukan dan Pencatatan Sipil</option>
+                  <option>Dinas Kesehatan</option>
+                  <option>Dinas Pendidikan</option>
+                  <option>Dinas PUTR</option>
+                </select>
+              </label>
+              <label class="flex flex-col gap-1.5">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Mode Review Sheet</span>
+                <select class="w-full h-11 px-3.5 rounded border border-outline bg-surface text-on-surface font-body text-body-md focus:border-primary focus:ring-2 focus:ring-primary/20">
+                  <option selected>Satu Halaman per OPD</option>
+                  <option>Gabungan Seluruh OPD</option>
+                </select>
+              </label>
+              <label class="flex flex-col gap-1.5">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Nama Auditi / Pimpinan</span>
+                <input type="text" value="Drs. Achmad Fauzi, M.M." class="w-full h-11 px-3.5 rounded border border-outline bg-surface text-on-surface font-body text-body-md">
+              </label>
+              <label class="flex flex-col gap-1.5">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Tujuan SPPD</span>
+                <input type="text" value="Kantor Disdukcapil Kab. Sumedang" class="w-full h-11 px-3.5 rounded border border-outline bg-surface text-on-surface font-body text-body-md">
+              </label>
+            </div>
+          </div>
+
+          <!-- LANGKAH 3: Susunan Tim -->
+          <div id="step-panel-3" hidden class="flex flex-col gap-gutter-md">
+            <header class="pb-gutter-md border-b border-outline flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">3. Susunan Tim Pengawasan</h2>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Tentukan peran tim (PJ, PM, PT, Ketua Tim, dan Anggota) dengan jumlah anggota fleksibel.</p>
+              </div>
+              <button type="button" class="inline-flex items-center gap-2 px-3.5 py-2 rounded bg-primary-container text-on-primary-container font-label text-label-lg hover:opacity-90">
+                <i data-lucide="user-plus" class="w-4 h-4" aria-hidden="true"></i>
+                <span>Tambah Anggota</span>
+              </button>
+            </header>
+
+            <div class="overflow-x-auto rounded-md border border-outline">
+              <table class="w-full text-left border-collapse">
+                <thead class="bg-navy-header text-on-navy-header">
+                  <tr>
+                    <th scope="col" class="px-4 py-3 font-label text-label-sm uppercase">Peran Tim</th>
+                    <th scope="col" class="px-4 py-3 font-label text-label-sm uppercase">Nama Pegawai</th>
+                    <th scope="col" class="px-4 py-3 font-label text-label-sm uppercase">NIP</th>
+                    <th scope="col" class="px-4 py-3 font-label text-label-sm uppercase">Hari</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-outline bg-surface">
+                  <tr>
+                    <td class="px-4 py-3 font-label text-label-lg text-on-surface">Penanggung Jawab (PJ)</td>
+                    <td class="px-4 py-3 font-body text-body-md text-on-surface">Drs. Hendra Wijaya, M.Si.</td>
+                    <td class="px-4 py-3 font-mono text-mono-sm text-on-surface-variant tabular-nums">196904121995031002</td>
+                    <td class="px-4 py-3 font-body text-body-md tabular-nums">2 Hari</td>
+                  </tr>
+                  <tr>
+                    <td class="px-4 py-3 font-label text-label-lg text-on-surface">Pengendali Teknis (PT)</td>
+                    <td class="px-4 py-3 font-body text-body-md text-on-surface">Ir. Agus Rahmat, M.T.</td>
+                    <td class="px-4 py-3 font-mono text-mono-sm text-on-surface-variant tabular-nums">197408192000031004</td>
+                    <td class="px-4 py-3 font-body text-body-md tabular-nums">5 Hari</td>
+                  </tr>
+                  <tr>
+                    <td class="px-4 py-3 font-label text-label-lg text-on-surface">Ketua Tim (KT)</td>
+                    <td class="px-4 py-3 font-body text-body-md text-on-surface">Rina Marlina, S.E.</td>
+                    <td class="px-4 py-3 font-mono text-mono-sm text-on-surface-variant tabular-nums">198511032010012011</td>
+                    <td class="px-4 py-3 font-body text-body-md tabular-nums">10 Hari</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- LANGKAH 4: Jadwal dan Anggaran -->
+          <div id="step-panel-4" hidden class="flex flex-col gap-gutter-md">
+            <header class="pb-gutter-md border-b border-outline">
+              <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">4. Jadwal Pelaksanaan dan Anggaran SPPD</h2>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Tentukan periode penugasan, hari kerja efektif, serta parameter administrasi SPPD.</p>
+            </header>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+              <label class="flex flex-col gap-1.5">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Tanggal Mulai</span>
+                <input type="date" value="2027-01-05" class="w-full h-11 px-3.5 rounded border border-outline bg-surface text-on-surface font-body text-body-md tabular-nums">
+              </label>
+              <label class="flex flex-col gap-1.5">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Tanggal Selesai</span>
+                <input type="date" value="2027-01-16" class="w-full h-11 px-3.5 rounded border border-outline bg-surface text-on-surface font-body text-body-md tabular-nums">
+              </label>
+              <label class="flex flex-col gap-1.5">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Kode Akun Anggaran</span>
+                <input type="text" value="5.1.02.04.01.0003" class="w-full h-11 px-3.5 rounded border border-outline bg-surface text-on-surface font-mono text-mono-sm">
+              </label>
+              <label class="flex flex-col gap-1.5">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Alat Angkutan</span>
+                <select class="w-full h-11 px-3.5 rounded border border-outline bg-surface text-on-surface font-body text-body-md">
+                  <option selected>Kendaraan Dinas / Roda Empat</option>
+                  <option>Kendaraan Umum</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <!-- LANGKAH 5: Review dan Pengajuan -->
+          <div id="step-panel-5" hidden class="flex flex-col gap-gutter-md">
+            <header class="pb-gutter-md border-b border-outline">
+              <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">5. Review dan Pengajuan Usulan</h2>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Periksa kembali seluruh ringkasan data sebelum diajukan ke Operator untuk verifikasi administrasi.</p>
+            </header>
+
+            <div class="rounded-md border border-outline bg-background p-gutter-md grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant uppercase">Nomor Register</div>
+                <div data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary">PA-2026-0149</div>
+              </div>
+              <div>
+                <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant uppercase">Jenis &amp; Irban</div>
+                <div data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Audit Ketaatan • Irban Wilayah II</div>
+              </div>
+              <div class="md:col-span-2">
+                <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant uppercase">Uraian Penugasan</div>
+                <div data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Audit Operasional Pelayanan Administrasi Kependudukan Tahun Anggaran 2026</div>
+              </div>
+              <div>
+                <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant uppercase">Objek Pemeriksaan</div>
+                <div data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Dinas Kependudukan dan Pencatatan Sipil</div>
+              </div>
+              <div>
+                <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant uppercase">Periode</div>
+                <div data-design-text-token="body-md" class="font-body text-body-md text-on-surface tabular-nums">05 Jan 2027 – 16 Jan 2027 (10 Hari Kerja)</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Footer Aksi Wizard -->
+          <footer class="pt-gutter-md border-t border-outline flex flex-wrap items-center justify-between gap-3">
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" onclick="simpanDraft()" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded bg-surface text-on-surface border border-outline hover:bg-hover-tint transition-colors duration-state-change">
+              <i data-lucide="save" class="w-4 h-4" aria-hidden="true"></i>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Simpan Draft</span>
+            </button>
+
+            <div class="flex flex-wrap items-center gap-3">
+              <button id="btn-prev" type="button" onclick="prevStep()" disabled class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded bg-surface text-on-surface border border-outline hover:bg-hover-tint disabled:opacity-40 disabled:cursor-not-allowed transition-colors duration-state-change">
+                <i data-lucide="arrow-left" class="w-4 h-4" aria-hidden="true"></i>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg">Sebelumnya</span>
+              </button>
+
+              <button id="btn-next" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" onclick="nextStep()" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded bg-primary text-on-primary hover:opacity-95 transition-colors duration-state-change shadow-sm">
+                <span id="btn-next-label" data-design-text-token="label-lg" class="font-label text-label-lg">Selanjutnya</span>
+                <i data-lucide="arrow-right" class="w-4 h-4" aria-hidden="true"></i>
+              </button>
+            </div>
+          </footer>
+        </form>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    let currentStep = 1;
+    const totalSteps = 5;
+
+    document.addEventListener('DOMContentLoaded', () => {
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+      updateWizardUI();
+    });
+
+    function goToStep(step) {
+      if (step < 1 || step > totalSteps) return;
+      currentStep = step;
+      updateWizardUI();
+    }
+
+    function nextStep() {
+      if (currentStep < totalSteps) {
+        currentStep++;
+        updateWizardUI();
+      } else {
+        showAlert('Usulan penugasan PA-2026-0149 berhasil diajukan ke Operator untuk verifikasi administrasi.');
+      }
+    }
+
+    function prevStep() {
+      if (currentStep > 1) {
+        currentStep--;
+        updateWizardUI();
+      }
+    }
+
+    function updateWizardUI() {
+      const pct = Math.round((currentStep / totalSteps) * 100);
+      document.getElementById('progress-bar').style.width = pct + '%';
+      document.getElementById('progress-label').textContent = 'Langkah ' + currentStep + ' dari ' + totalSteps + ' (' + pct + '%)';
+
+      for (let i = 1; i <= totalSteps; i++) {
+        const panel = document.getElementById('step-panel-' + i);
+        const tab = document.getElementById('step-tab-' + i);
+        const num = document.getElementById('step-num-' + i);
+
+        if (i === currentStep) {
+          panel.removeAttribute('hidden');
+          tab.className = 'w-full flex items-center gap-3 p-3 rounded-md border border-primary bg-primary-container text-on-primary-container text-left';
+          num.className = 'w-7 h-7 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-sm shrink-0 tabular-nums';
+        } else if (i < currentStep) {
+          panel.setAttribute('hidden', '');
+          tab.className = 'w-full flex items-center gap-3 p-3 rounded-md border border-success bg-success-container text-on-success-container text-left';
+          num.className = 'w-7 h-7 rounded-full bg-success text-on-success flex items-center justify-center font-label text-label-sm shrink-0 tabular-nums';
+        } else {
+          panel.setAttribute('hidden', '');
+          tab.className = 'w-full flex items-center gap-3 p-3 rounded-md border border-outline bg-surface text-on-surface-variant hover:bg-hover-tint text-left';
+          num.className = 'w-7 h-7 rounded-full bg-background text-on-surface-variant flex items-center justify-center font-label text-label-sm shrink-0 tabular-nums';
+        }
+      }
+
+      document.getElementById('btn-prev').disabled = currentStep === 1;
+      document.getElementById('btn-next-label').textContent = currentStep === totalSteps ? 'Ajukan Usulan' : 'Selanjutnya';
+    }
+
+    function simpanDraft() {
+      showAlert('Draft usulan PA-2026-0149 berhasil disimpan ke Google Sheets.');
+    }
+
+    function showAlert(msg) {
+      const box = document.getElementById('wizard-alert');
+      document.getElementById('wizard-alert-text').textContent = msg;
+      box.removeAttribute('hidden');
+    }
+
+    function hideAlert() {
+      document.getElementById('wizard-alert').setAttribute('hidden', '');
+    }
+
+    function toggleDesktopSidebar() {
+      document.getElementById('app-sidebar').classList.toggle('sidebar-collapsed');
+    }
+
+    function toggleMobileSidebar() {
+      document.getElementById('app-sidebar').classList.toggle('-translate-x-full');
+      document.getElementById('mobile-backdrop').classList.toggle('hidden');
+    }
+  </script>
+
+
+</body></html>

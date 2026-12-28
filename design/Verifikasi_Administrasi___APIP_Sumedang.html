@@ -1,0 +1,450 @@
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Verifikasi Administrasi — PENUGASAN APIP SUMEDANG</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="3ba2e9ada0c18b0d===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'sidebar': '#101B3D',
+        'on-sidebar': '#FFFFFF',
+        'primary': '#2457D6',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EFF0FF',
+        'on-primary-container': '#00164D',
+        'secondary': '#3978E8',
+        'on-secondary': '#111111',
+        'background': '#F4F6FB',
+        'on-background': '#17233F',
+        'surface': '#FFFFFF',
+        'on-surface': '#17233F',
+        'surface-variant': '#F4F6FB',
+        'on-surface-variant': '#687183',
+        'outline': '#E5E9F2',
+        'hover-tint': '#EFF4FF',
+        'navy-header': '#101B3D',
+        'on-navy-header': '#FFFFFF',
+        'success': '#18A66A',
+        'on-success': '#2B2B2B',
+        'success-container': '#E8F8F1',
+        'on-success-container': '#0A4A2F',
+        'warning': '#F59E0B',
+        'on-warning': '#17233F',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'danger': '#E65353',
+        'on-danger': '#1E1E1E',
+        'danger-container': '#FEE2E2',
+        'on-danger-container': '#7F1D1D',
+        'accent-purple': '#7652D6',
+        'on-accent-purple': '#FFFFFF',
+        'accent-purple-container': '#F3EFFE',
+        'on-accent-purple-container': '#3B1E8C',
+        'accent-cyan': '#20B8C4',
+        'on-accent-cyan': '#17233F',
+        'accent-cyan-container': '#E6F8FA',
+        'on-accent-cyan-container': '#0B4F55',
+        'draft-surface': '#F1F5F9',
+        'on-draft-surface': '#475569',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '24px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Wix Madefor Display"', 'sans-serif'],
+        'headline': ['"Wix Madefor Display"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '700' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    [hidden] { display: none !important; }
+    .sidebar-collapsed { width: 80px !important; }
+    .sidebar-collapsed .nav-label,
+    .sidebar-collapsed .brand-text,
+    .sidebar-collapsed .sidebar-note { display: none; }
+    .sidebar-collapsed .nav-item { justify-content: center; padding-left: 0; padding-right: 0; }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+
+  <div class="min-h-screen flex flex-col lg:flex-row">
+    <div id="mobile-backdrop" onclick="toggleMobileSidebar()" class="fixed inset-0 bg-sidebar/60 z-30 hidden lg:hidden"></div>
+
+    <!-- Sidebar Kiri -->
+    <aside id="app-sidebar" class="fixed lg:sticky top-0 left-0 z-40 w-64 min-h-screen bg-sidebar text-on-sidebar flex flex-col justify-between shrink-0 transition-transform duration-surface-enter ease-surface-enter -translate-x-full lg:translate-x-0">
+      <div>
+        <div class="h-16 px-gutter-md flex items-center justify-between border-b border-on-sidebar/10">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-9 h-9 rounded bg-gradient-to-br from-primary to-secondary flex items-center justify-center shrink-0">
+              <i data-lucide="shield-check" class="w-5 h-5 text-on-primary" aria-hidden="true"></i>
+            </div>
+            <div class="brand-text min-w-0">
+              <div data-design-text-token="title-md" class="font-title text-title-md text-on-sidebar leading-tight">PENUGASAN APIP</div>
+              <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-sidebar/70">Kab. Sumedang</div>
+            </div>
+          </div>
+          <button type="button" onclick="toggleDesktopSidebar()" aria-label="Perkecil atau perlebar sidebar" class="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded text-on-sidebar/70 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="panel-left-close" class="w-4 h-4" aria-hidden="true"></i>
+          </button>
+          <button type="button" onclick="toggleMobileSidebar()" aria-label="Tutup menu navigasi" class="lg:hidden inline-flex items-center justify-center w-8 h-8 rounded text-on-sidebar/70 hover:text-on-sidebar">
+            <i data-lucide="x" class="w-5 h-5" aria-hidden="true"></i>
+          </button>
+        </div>
+
+        <nav aria-label="Navigasi utama" class="p-3 flex flex-col gap-1">
+          <a href="../dashboard-utama/DashboardUtama.html" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md text-on-sidebar/80 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="body-sm" class="nav-label font-body text-body-sm">Dashboard</span>
+          </a>
+          <a href="../usulan-penugasan/UsulanPenugasan.html" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md text-on-sidebar/80 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="file-plus-2" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="body-sm" class="nav-label font-body text-body-sm">Usulan Penugasan</span>
+          </a>
+          <a href="../daftar-penugasan/DaftarPenugasan.html" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md text-on-sidebar/80 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="clipboard-list" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="body-sm" class="nav-label font-body text-body-sm">Daftar Penugasan</span>
+          </a>
+          <a href="#" aria-current="page" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md bg-primary text-on-primary shadow-sm">
+            <i data-lucide="file-check-2" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="label-lg" class="nav-label font-label text-label-lg">Verifikasi Administrasi</span>
+          </a>
+          <a href="#persetujuan-irban" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md text-on-sidebar/80 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="user-check" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="body-sm" class="nav-label font-body text-body-sm">Persetujuan Irban</span>
+          </a>
+          <a href="#persetujuan-inspektur" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md text-on-sidebar/80 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="shield-check" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="body-sm" class="nav-label font-body text-body-sm">Persetujuan Inspektur</span>
+          </a>
+          <a href="#nomor-sp" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md text-on-sidebar/80 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="hash" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="body-sm" class="nav-label font-body text-body-sm">Administrasi Nomor SP</span>
+          </a>
+          <a href="../generator-dokumen/GeneratorDokumen.html" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md text-on-sidebar/80 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="file-text" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="body-sm" class="nav-label font-body text-body-sm">Generator Dokumen</span>
+          </a>
+          <a href="#monitoring" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md text-on-sidebar/80 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="activity" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="body-sm" class="nav-label font-body text-body-sm">Monitoring Penugasan</span>
+          </a>
+          <a href="#arsip-digital" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md text-on-sidebar/80 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="folder-archive" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="body-sm" class="nav-label font-body text-body-sm">Arsip Digital</span>
+          </a>
+          <a href="#master-data" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md text-on-sidebar/80 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="database" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="body-sm" class="nav-label font-body text-body-sm">Master Data</span>
+          </a>
+          <a href="#pengaturan" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-md text-on-sidebar/80 hover:text-on-sidebar hover:bg-on-sidebar/10 transition-colors duration-state-change">
+            <i data-lucide="settings" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="body-sm" class="nav-label font-body text-body-sm">Pengaturan</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="sidebar-note p-gutter-md">
+        <div class="rounded-md bg-on-sidebar/10 border border-on-sidebar/10 p-3.5 text-center">
+          <div class="w-8 h-8 rounded-full bg-warning/20 text-warning mx-auto mb-2 flex items-center justify-center">
+            <i data-lucide="award" class="w-4 h-4" aria-hidden="true"></i>
+          </div>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-sidebar/90 text-pretty">
+            Inspektorat Daerah Kabupaten Sumedang • Single Source of Truth
+          </p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="sticky top-0 z-20 bg-surface border-b border-outline px-gutter-md lg:px-gutter-lg py-3 flex flex-wrap items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-3">
+          <button type="button" onclick="toggleMobileSidebar()" aria-label="Buka menu navigasi" class="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded border border-outline text-on-surface hover:bg-hover-tint">
+            <i data-lucide="menu" class="w-5 h-5" aria-hidden="true"></i>
+          </button>
+          <div>
+            <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 text-on-surface-variant mb-0.5">
+              <a href="../dashboard-utama/DashboardUtama.html" data-design-text-token="label-sm" class="font-label text-label-sm hover:text-primary">Beranda</a>
+              <i data-lucide="chevron-right" class="w-3.5 h-3.5" aria-hidden="true"></i>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Verifikasi Administrasi</span>
+            </nav>
+            <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">VERIFIKASI ADMINISTRASI</h1>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded border border-outline bg-background">
+            <i data-lucide="calendar" class="w-4 h-4 text-primary" aria-hidden="true"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface tabular-nums">TA 2026</span>
+          </div>
+
+          <button type="button" aria-label="Notifikasi penugasan (4 belum dibaca)" class="relative inline-flex items-center justify-center w-10 h-10 rounded bg-surface text-on-surface border border-outline hover:bg-hover-tint">
+            <i data-lucide="bell" class="w-4 h-4" aria-hidden="true"></i>
+            <span aria-hidden="true" class="absolute -top-1.5 -right-1.5 inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-danger text-on-danger font-label text-label-sm tabular-nums">4</span>
+          </button>
+
+          <div class="flex items-center gap-2.5 pl-3 border-l border-outline">
+            <div class="w-9 h-9 rounded-full bg-accent-purple text-on-accent-purple flex items-center justify-center font-label text-label-lg shrink-0">OP</div>
+            <div class="hidden md:block text-left">
+              <div data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface leading-tight">Fajar Nugraha, S.Kom.</div>
+              <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Operator Penugasan</div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="flex-1 p-gutter-md lg:p-gutter-lg flex flex-col gap-section">
+        <!-- Alert Status -->
+        <div id="verifikasi-alert" hidden role="status" class="rounded-lg border border-success bg-success-container text-on-success-container px-gutter-md py-3 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <i data-lucide="check-circle-2" class="w-5 h-5 shrink-0" aria-hidden="true"></i>
+            <span id="verifikasi-alert-text" data-design-text-token="body-md" class="font-body text-body-md"></span>
+          </div>
+          <button type="button" onclick="document.getElementById(&#39;verifikasi-alert&#39;).setAttribute(&#39;hidden&#39;,&#39;&#39;)" aria-label="Tutup notifikasi" class="p-1 rounded hover:bg-surface/50">
+            <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
+          </button>
+        </div>
+
+        <!-- Ringkasan Antrean Operator -->
+        <section aria-label="Ringkasan verifikasi" class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
+          <article class="bg-surface rounded-lg border border-outline p-5 shadow-sm flex items-center gap-4">
+            <div class="w-11 h-11 rounded-full bg-accent-purple-container text-on-accent-purple-container flex items-center justify-center shrink-0">
+              <i data-lucide="inbox" class="w-5 h-5" aria-hidden="true"></i>
+            </div>
+            <div>
+              <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant uppercase">Antrean Verifikasi</div>
+              <div data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">14 Usulan</div>
+            </div>
+          </article>
+          <article class="bg-surface rounded-lg border border-outline p-5 shadow-sm flex items-center gap-4">
+            <div class="w-11 h-11 rounded-full bg-success-container text-on-success-container flex items-center justify-center shrink-0">
+              <i data-lucide="check-check" class="w-5 h-5" aria-hidden="true"></i>
+            </div>
+            <div>
+              <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant uppercase">Lolos Hari Ini</div>
+              <div data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">6 Usulan</div>
+            </div>
+          </article>
+          <article class="bg-surface rounded-lg border border-outline p-5 shadow-sm flex items-center gap-4">
+            <div class="w-11 h-11 rounded-full bg-danger-container text-on-danger-container flex items-center justify-center shrink-0">
+              <i data-lucide="rotate-ccw" class="w-5 h-5" aria-hidden="true"></i>
+            </div>
+            <div>
+              <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant uppercase">Dikembalikan</div>
+              <div data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">4 Usulan</div>
+            </div>
+          </article>
+        </section>
+
+        <!-- Split Workspace: Antrean Kiri + Panel Pemeriksaan Kanan -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+          <!-- Kiri: Antrean Usulan Masuk -->
+          <section aria-label="Daftar antrean verifikasi" class="lg:col-span-5 bg-surface rounded-lg border border-outline p-gutter-lg shadow-sm flex flex-col gap-3">
+            <header class="pb-3 border-b border-outline flex items-center justify-between">
+              <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">ANTREAN USULAN MASUK</h2>
+              <span class="px-2.5 py-0.5 rounded-full bg-accent-purple-container text-on-accent-purple-container font-label text-label-sm tabular-nums">14</span>
+            </header>
+
+            <div class="flex flex-col gap-2.5">
+              <button type="button" onclick="selectQueue(&#39;PA-2026-0147&#39;, &#39;Reviu Rancangan Awal RKPD 2027&#39;, &#39;Bappeda Kab. Sumedang&#39;, &#39;Irban I&#39;, &#39;Dedi Supriadi, M.Ak.&#39;, &#39;06–12 Jan 2027&#39;)" class="w-full text-left p-3.5 rounded-md border border-primary bg-primary-container text-on-primary-container">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <span class="font-mono text-mono-sm text-primary tabular-nums">PA-2026-0147</span>
+                  <span class="px-2 py-0.5 rounded-full bg-accent-purple-container text-on-accent-purple-container font-label text-label-sm">Verifikasi</span>
+                </div>
+                <div class="font-title text-title-md text-on-surface">Reviu Rancangan Awal RKPD 2027</div>
+                <div class="font-body text-body-sm text-on-primary-container">Bappeda • Irban I • Diajukan 26 Des 2026</div>
+              </button>
+
+              <button type="button" onclick="selectQueue(&#39;PA-2026-0143&#39;, &#39;Monitoring Tindak Lanjut BPK&#39;, &#39;BKAD Kab. Sumedang&#39;, &#39;Irban I&#39;, &#39;Yusuf Hidayat, M.Si.&#39;, &#39;08–15 Jan 2027&#39;)" class="w-full text-left p-3.5 rounded-md border border-outline bg-surface hover:bg-hover-tint">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <span class="font-mono text-mono-sm text-primary tabular-nums">PA-2026-0143</span>
+                  <span class="px-2 py-0.5 rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Diajukan</span>
+                </div>
+                <div class="font-title text-title-md text-on-surface">Monitoring Tindak Lanjut BPK</div>
+                <div class="font-body text-body-sm text-on-surface-variant">BKAD Kab. Sumedang • Irban I • 25 Des 2026</div>
+              </button>
+
+              <button type="button" onclick="selectQueue(&#39;PA-2026-0142&#39;, &#39;Audit Kinerja Layanan RSUD&#39;, &#39;RSUD Kab. Sumedang&#39;, &#39;Irban III&#39;, &#39;Nadia Kusuma, S.E.&#39;, &#39;11–20 Jan 2027&#39;)" class="w-full text-left p-3.5 rounded-md border border-outline bg-surface hover:bg-hover-tint">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <span class="font-mono text-mono-sm text-primary tabular-nums">PA-2026-0142</span>
+                  <span class="px-2 py-0.5 rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">Diajukan</span>
+                </div>
+                <div class="font-title text-title-md text-on-surface">Audit Kinerja Layanan RSUD</div>
+                <div class="font-body text-body-sm text-on-surface-variant">RSUD Kab. Sumedang • Irban III • 24 Des 2026</div>
+              </button>
+            </div>
+          </section>
+
+          <!-- Kanan: Panel Pemeriksaan Kelengkapan -->
+          <section aria-label="Panel pemeriksaan kelengkapan administrasi" class="lg:col-span-7 bg-surface rounded-lg border border-outline p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+            <header class="pb-gutter-md border-b border-outline flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-2 mb-1">
+                  <span id="detail-nomor" class="font-mono text-mono-sm text-primary tabular-nums">PA-2026-0147</span>
+                  <span class="px-2.5 py-0.5 rounded-full bg-background text-on-surface-variant font-label text-label-sm">Versi Data v1.2</span>
+                </div>
+                <h2 id="detail-judul" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Reviu Rancangan Awal RKPD 2027</h2>
+                <p id="detail-meta" data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Bappeda Kab. Sumedang • Irban I • Pengusul: Dedi Supriadi, M.Ak. • 06–12 Jan 2027</p>
+              </div>
+              <a href="../usulan-penugasan/UsulanPenugasan.html" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-outline text-on-surface font-label text-label-sm hover:bg-hover-tint">
+                <i data-lucide="external-link" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                <span>Lihat Detail Penuh</span>
+              </a>
+            </header>
+
+            <!-- Checklist Kelengkapan Administrasi -->
+            <div class="flex flex-col gap-3">
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Checklist Kelengkapan Administrasi (PRD FR-08)</h3>
+
+              <label class="flex items-start gap-3 p-3 rounded-md border border-outline bg-background cursor-pointer">
+                <input type="checkbox" checked class="mt-0.5 rounded border-outline text-primary focus:ring-primary">
+                <div>
+                  <div class="font-label text-label-lg text-on-surface">Uraian Penugasan &amp; Dasar Surat Perintah</div>
+                  <div class="font-body text-body-sm text-on-surface-variant">Sesuai PKPT Inspektorat Daerah Kabupaten Sumedang Tahun 2026.</div>
+                </div>
+              </label>
+
+              <label class="flex items-start gap-3 p-3 rounded-md border border-outline bg-background cursor-pointer">
+                <input type="checkbox" checked class="mt-0.5 rounded border-outline text-primary focus:ring-primary">
+                <div>
+                  <div class="font-label text-label-lg text-on-surface">Data Objek Pemeriksaan (OPD &amp; Auditi)</div>
+                  <div class="font-body text-body-sm text-on-surface-variant">Alamat, nama auditi, tujuan SPPD, dan mode Review Sheet terisi lengkap.</div>
+                </div>
+              </label>
+
+              <label class="flex items-start gap-3 p-3 rounded-md border border-outline bg-background cursor-pointer">
+                <input type="checkbox" checked class="mt-0.5 rounded border-outline text-primary focus:ring-primary">
+                <div>
+                  <div class="font-label text-label-lg text-on-surface">Susunan Tim &amp; Keaktifan Pegawai</div>
+                  <div class="font-body text-body-sm text-on-surface-variant">Seluruh anggota berstatus aktif dan tidak terdapat duplikasi peran tim.</div>
+                </div>
+              </label>
+
+              <label class="flex items-start gap-3 p-3 rounded-md border border-outline bg-background cursor-pointer">
+                <input type="checkbox" checked class="mt-0.5 rounded border-outline text-primary focus:ring-primary">
+                <div>
+                  <div class="font-label text-label-lg text-on-surface">Jadwal Kerja Efektif &amp; Hari Libur</div>
+                  <div class="font-body text-body-sm text-on-surface-variant">Perhitungan hari penugasan telah memperhitungkan kalender hari libur resmi.</div>
+                </div>
+              </label>
+            </div>
+
+            <!-- Catatan Verifikasi -->
+            <label class="flex flex-col gap-1.5">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Catatan Verifikasi (Wajib diisi jika dikembalikan)</span>
+              <textarea id="catatan-verifikasi" rows="3" placeholder="Tuliskan catatan kelengkapan atau alasan pengembalian usulan..." class="w-full p-3.5 rounded border border-outline bg-surface text-on-surface placeholder:text-on-surface-variant font-body text-body-md focus:border-primary focus:ring-2 focus:ring-primary/20"></textarea>
+            </label>
+
+            <!-- Tombol Keputusan Operator -->
+            <footer class="pt-gutter-md border-t border-outline flex flex-wrap items-center justify-end gap-3">
+              <button type="button" onclick="submitDecision(&#39;return&#39;)" class="inline-flex items-center gap-2 px-gutter-md py-2.5 rounded border border-danger bg-surface text-on-danger-container hover:bg-danger-container font-label text-label-lg transition-colors duration-state-change">
+                <i data-lucide="rotate-ccw" class="w-4 h-4" aria-hidden="true"></i>
+                <span>Kembalikan ke Pengusul</span>
+              </button>
+              <button type="button" onclick="submitDecision(&#39;approve&#39;)" class="inline-flex items-center gap-2 px-gutter-lg py-2.5 rounded bg-primary text-on-primary hover:opacity-95 font-label text-label-lg shadow-sm transition-colors duration-state-change">
+                <i data-lucide="send" class="w-4 h-4" aria-hidden="true"></i>
+                <span>Lolos Verifikasi → Teruskan ke Irban</span>
+              </button>
+            </footer>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    });
+
+    function selectQueue(nomor, judul, opd, irban, pengusul, periode) {
+      document.getElementById('detail-nomor').textContent = nomor;
+      document.getElementById('detail-judul').textContent = judul;
+      document.getElementById('detail-meta').textContent = opd + ' • ' + irban + ' • Pengusul: ' + pengusul + ' • ' + periode;
+    }
+
+    function submitDecision(type) {
+      const nomor = document.getElementById('detail-nomor').textContent;
+      const catatan = document.getElementById('catatan-verifikasi').value.trim();
+      const box = document.getElementById('verifikasi-alert');
+      const txt = document.getElementById('verifikasi-alert-text');
+
+      if (type === 'return' && !catatan) {
+        box.className = 'rounded-lg border border-danger bg-danger-container text-on-danger-container px-gutter-md py-3 flex items-center justify-between gap-3';
+        txt.textContent = 'Catatan wajib diisi sebelum mengembalikan usulan ' + nomor + ' ke Pengusul.';
+        box.removeAttribute('hidden');
+        return;
+      }
+
+      box.className = 'rounded-lg border border-success bg-success-container text-on-success-container px-gutter-md py-3 flex items-center justify-between gap-3';
+      txt.textContent = type === 'approve'
+        ? 'Usulan ' + nomor + ' lolos verifikasi administrasi dan diteruskan ke Irban untuk persetujuan.'
+        : 'Usulan ' + nomor + ' dikembalikan ke Pengusul beserta catatan revisi.';
+      box.removeAttribute('hidden');
+    }
+
+    function toggleDesktopSidebar() {
+      document.getElementById('app-sidebar').classList.toggle('sidebar-collapsed');
+    }
+
+    function toggleMobileSidebar() {
+      document.getElementById('app-sidebar').classList.toggle('-translate-x-full');
+      document.getElementById('mobile-backdrop').classList.toggle('hidden');
+    }
+  </script>
+
+
+</body></html>
