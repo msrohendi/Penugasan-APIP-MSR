@@ -1952,8 +1952,19 @@ export const INITIAL_MASTER_JENIS_PENGAWASAN: MasterJenisPengawasan[] = [
 
 export const INITIAL_MASTER_PENANGGUNG_JAWAB: MasterPenanggungJawab[] = [
   {
-    id: 'pj-sekretariat',
+    id: 'pj-inspektur',
     kode: 'PJ-01',
+    nama: 'Inspektur',
+    pejabatNama: 'Drs. Hendra Wijaya, M.Si.',
+    nip: '196904121995031002',
+    jabatan: 'Inspektur Daerah',
+    deskripsi:
+      'Pimpinan tertinggi dan penanggung jawab umum pengawasan Inspektorat Daerah.',
+    aktif: true,
+  },
+  {
+    id: 'pj-sekretariat',
+    kode: 'PJ-02',
     nama: 'Sekretariat',
     pejabatNama: 'Sekretaris Inspektorat',
     nip: '-',
@@ -1964,7 +1975,7 @@ export const INITIAL_MASTER_PENANGGUNG_JAWAB: MasterPenanggungJawab[] = [
   },
   {
     id: 'pj-irban-1',
-    kode: 'PJ-02',
+    kode: 'PJ-03',
     nama: 'Irban I',
     pejabatNama: 'Inspektur Pembantu Wilayah I',
     nip: '-',
@@ -1975,7 +1986,7 @@ export const INITIAL_MASTER_PENANGGUNG_JAWAB: MasterPenanggungJawab[] = [
   },
   {
     id: 'pj-irban-2',
-    kode: 'PJ-03',
+    kode: 'PJ-04',
     nama: 'Irban II',
     pejabatNama: 'Ir. Agus Rahmat, M.T.',
     nip: '197408192000031004',
@@ -1986,7 +1997,7 @@ export const INITIAL_MASTER_PENANGGUNG_JAWAB: MasterPenanggungJawab[] = [
   },
   {
     id: 'pj-irban-3',
-    kode: 'PJ-04',
+    kode: 'PJ-05',
     nama: 'Irban III',
     pejabatNama: 'Inspektur Pembantu Wilayah III',
     nip: '-',
@@ -1997,7 +2008,7 @@ export const INITIAL_MASTER_PENANGGUNG_JAWAB: MasterPenanggungJawab[] = [
   },
   {
     id: 'pj-irban-arb',
-    kode: 'PJ-05',
+    kode: 'PJ-06',
     nama: 'Irban ARB',
     pejabatNama: 'Inspektur Pembantu ARB',
     nip: '-',
@@ -2008,7 +2019,7 @@ export const INITIAL_MASTER_PENANGGUNG_JAWAB: MasterPenanggungJawab[] = [
   },
   {
     id: 'pj-irban-khusus',
-    kode: 'PJ-06',
+    kode: 'PJ-07',
     nama: 'Irban Khusus',
     pejabatNama: 'Inspektur Pembantu Khusus',
     nip: '-',

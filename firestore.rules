@@ -1,0 +1,190 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidSectionId(sectionId) {
+      return isValidId(sectionId)
+        && sectionId.size() <= 64
+        && sectionId.matches('^(assignments|documents|masterPegawai|masterJenisPengawasan|masterPenanggungJawab|masterJabatan|masterPangkat|settings|notifications|userProfiles|rolePermissions|auditLogs|docTemplates)$');
+    }
+
+    function isValidChunkId(chunkId) {
+      return isValidId(chunkId)
+        && chunkId.size() <= 32
+        && chunkId.matches('^chunk_[0-9]+$');
+    }
+
+    function isValidAssetKey(assetKey) {
+      return assetKey is string
+        && assetKey.size() > 0
+        && assetKey.size() <= 64
+        && assetKey.matches('^(kop_dinas|logo_aplikasi|tpl_[0-9]+)$');
+    }
+
+    function isValidAssetChunkId(chunkId) {
+      return isValidId(chunkId)
+        && chunkId.size() <= 80
+        && chunkId.matches('^(kop_dinas|logo_aplikasi|tpl_[0-9]+)__[0-9]+$');
+    }
+
+    // --- Validation Blueprints (called on BOTH create & update) ---
+    function isValidUserWorkspace(data, userId) {
+      return data.keys().hasAll(['uid', 'tahunAnggaran', 'activeUserId', 'opdChunkCount', 'schemaVersion', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'tahunAnggaran', 'activeUserId', 'opdChunkCount', 'schemaVersion', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 && data.uid == userId && data.uid == request.auth.uid
+        && (!('email' in data) || (data.email is string && data.email.size() <= 200))
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && data.tahunAnggaran is string && data.tahunAnggaran.size() >= 4 && data.tahunAnggaran.size() <= 10
+        && data.activeUserId is string && data.activeUserId.size() > 0 && data.activeUserId.size() <= 128
+        && data.opdChunkCount is int && data.opdChunkCount >= 0 && data.opdChunkCount <= 50
+        && data.schemaVersion is int && data.schemaVersion == 1
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidSection(data, userId, sectionId) {
+      return data.keys().hasAll(['ownerId', 'section', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'section', 'items', 'data', 'createdAt', 'updatedAt'])
+        && (('items' in data) || ('data' in data))
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.section is string && data.section.size() > 0 && data.section.size() <= 64 && data.section == sectionId
+        && (!('items' in data) || (data.items is list && data.items.size() <= 5000 && (data.items.size() == 0 || data.items[0] is map)))
+        && (!('data' in data) || (data.data is map && data.data.size() <= 100))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidOpdChunk(data, userId) {
+      return data.keys().hasAll(['ownerId', 'chunkIndex', 'items', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'chunkIndex', 'items', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 50
+        && data.items is list && data.items.size() <= 300 && (data.items.size() == 0 || data.items[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidAssetChunk(data, userId, chunkId) {
+      return data.keys().hasAll(['ownerId', 'assetKey', 'chunkIndex', 'totalChunks', 'data', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'assetKey', 'chunkIndex', 'totalChunks', 'fileName', 'data', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 && data.ownerId == userId && data.ownerId == request.auth.uid
+        && isValidAssetKey(data.assetKey)
+        && data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex < 30
+        && data.totalChunks is int && data.totalChunks >= 1 && data.totalChunks <= 30
+        && data.chunkIndex < data.totalChunks
+        && chunkId.matches('^' + data.assetKey + '__[0-9]+$')
+        && (!('fileName' in data) || (data.fileName is string && data.fileName.size() <= 255))
+        && data.data is string && data.data.size() > 0 && data.data.size() <= 400000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    // --- User Workspace Root Document ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'tahunAnggaran', 'activeUserId', 'opdChunkCount', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // --- State Slice Documents (native Maps & Lists) ---
+      match /sections/{sectionId} {
+        allow get: if isValidId(userId) && isValidSectionId(sectionId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidSectionId(sectionId)
+          && isOwner(userId)
+          && isValidSection(incoming(), userId, sectionId)
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidSectionId(sectionId)
+          && isOwner(userId)
+          && isValidSection(incoming(), userId, sectionId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().section == existing().section
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['items', 'data', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidSectionId(sectionId) && isOwner(userId);
+      }
+
+      // --- Chunked Master Entitas Auditi ---
+      match /opdChunks/{chunkId} {
+        allow get: if isValidId(userId) && isValidChunkId(chunkId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidChunkId(chunkId)
+          && isOwner(userId)
+          && isValidOpdChunk(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidChunkId(chunkId)
+          && isOwner(userId)
+          && isValidOpdChunk(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().chunkIndex == existing().chunkIndex
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['items', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidChunkId(chunkId) && isOwner(userId);
+      }
+
+      // --- Chunked Assets (KOP Dinas, Logo Aplikasi, Dokumen Template) ---
+      match /assetChunks/{chunkId} {
+        allow get: if isValidId(userId) && isValidAssetChunkId(chunkId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidAssetChunkId(chunkId)
+          && isOwner(userId)
+          && isValidAssetChunk(incoming(), userId, chunkId)
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidAssetChunkId(chunkId)
+          && isOwner(userId)
+          && isValidAssetChunk(incoming(), userId, chunkId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().assetKey == existing().assetKey
+          && incoming().chunkIndex == existing().chunkIndex
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['totalChunks', 'fileName', 'data', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidAssetChunkId(chunkId) && isOwner(userId);
+      }
+    }
+  }
+}

@@ -5,6 +5,7 @@ import { JABATAN_KELOMPOK_OPTIONS, JabatanKelompok, MasterJabatan } from '../../
 
 const KELOMPOK_BADGE: Record<JabatanKelompok, string> = {
   Struktural: 'bg-navy-header text-on-navy-header',
+  'Jabatan Fungsional': 'bg-warning-container text-on-warning-container',
   'Fungsional Auditor': 'bg-primary/10 text-primary',
   'Fungsional PPUPD': 'bg-accent-purple/10 text-accent-purple',
   Pelaksana: 'bg-accent-cyan/15 text-on-surface',
@@ -32,6 +33,7 @@ export const JabatanPanel: React.FC = () => {
   const kelompokCounts = useMemo(() => {
     const counts: Record<JabatanKelompok, number> = {
       Struktural: 0,
+      'Jabatan Fungsional': 0,
       'Fungsional Auditor': 0,
       'Fungsional PPUPD': 0,
       Pelaksana: 0,
@@ -100,7 +102,7 @@ export const JabatanPanel: React.FC = () => {
   return (
     <section className="bg-surface rounded-lg border border-outline p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
       {/* Ringkasan & Filter Cepat Kelompok Jabatan */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <button
           type="button"
           onClick={() => setKelompokFilter('ALL')}

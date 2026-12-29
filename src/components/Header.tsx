@@ -1,7 +1,23 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Bell, Calendar, Check, ChevronRight, Menu, UserRoundCog } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Bell,
+  Calendar,
+  Check,
+  ChevronRight,
+  Clock,
+  Menu,
+  Moon,
+  Sun,
+  UserRoundCog,
+} from 'lucide-react';
 import { getTahunAnggaranOptions, useApipStore } from '../store/useApipStore';
-import { NavRoute } from '../types';
+import { AssignmentRecord, NavRoute } from '../types';
+import { formatDateId } from '../utils/dateUtils';
+import { getSpAlerts } from '../utils/spDeadline';
+import { SpDeadlineBadge } from './SpDeadlineBadge';
+
+const DISMISSED_SP_ALERTS_KEY = 'apip_dismissed_sp_alerts_v1';
 
 const ROUTE_META: Record<NavRoute, { breadcrumb: string; title: string }> = {
   dashboard: { breadcrumb: 'Dashboard Utama', title: 'RINGKASAN PENUGASAN APIP' },
@@ -23,9 +39,10 @@ const ROUTE_META: Record<NavRoute, { breadcrumb: string; title: string }> = {
 
 interface HeaderProps {
   onOpenMobileMenu: () => void;
+  onInspect?: (assignment: AssignmentRecord) => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
+export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu, onInspect }) => {
   const {
     activeRoute,
     setActiveRoute,
@@ -35,13 +52,57 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
     activeUser,
     userProfiles,
     switchUser,
+    assignments,
     notifications,
     unreadCount,
     markNotificationRead,
     markAllNotificationsRead,
+    theme,
+    toggleTheme,
   } = useApipStore();
 
   const yearOptions = getTahunAnggaranOptions(settings, tahunAnggaran);
+
+  const [dismissedAlertKeys, setDismissedAlertKeys] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(DISMISSED_SP_ALERTS_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const spAlerts = useMemo(() => getSpAlerts(assignments), [assignments]);
+  const unreadSpAlerts = useMemo(
+    () => spAlerts.filter((item) => !dismissedAlertKeys.includes(item.info.alertKey)),
+    [dismissedAlertKeys, spAlerts]
+  );
+  const totalBadgeCount = unreadCount + unreadSpAlerts.length;
+
+  const handleMarkAllRead = () => {
+    markAllNotificationsRead();
+    const keys = spAlerts.map((item) => item.info.alertKey);
+    const merged = Array.from(new Set([...dismissedAlertKeys, ...keys]));
+    setDismissedAlertKeys(merged);
+    try {
+      localStorage.setItem(DISMISSED_SP_ALERTS_KEY, JSON.stringify(merged));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleDismissAlertKey = (alertKey: string) => {
+    if (dismissedAlertKeys.includes(alertKey)) return;
+    const next = [...dismissedAlertKeys, alertKey];
+    setDismissedAlertKeys(next);
+    try {
+      localStorage.setItem(DISMISSED_SP_ALERTS_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -115,6 +176,31 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
           </select>
         </div>
 
+        {/* Mode Siang / Malam */}
+        <button
+          type="button"
+          onClick={toggleTheme}
+          title={theme === 'dark' ? 'Beralih ke Mode Siang' : 'Beralih ke Mode Malam'}
+          aria-label={theme === 'dark' ? 'Beralih ke Mode Siang' : 'Beralih ke Mode Malam'}
+          className="inline-flex items-center gap-1.5 h-10 px-3 rounded border border-outline bg-surface text-on-surface hover:bg-hover-tint transition-colors"
+        >
+          {theme === 'dark' ? (
+            <>
+              <Sun className="w-4 h-4 text-warning shrink-0" aria-hidden={true} />
+              <span className="hidden sm:inline font-label text-label-sm whitespace-nowrap">
+                Siang
+              </span>
+            </>
+          ) : (
+            <>
+              <Moon className="w-4 h-4 text-primary shrink-0" aria-hidden={true} />
+              <span className="hidden sm:inline font-label text-label-sm whitespace-nowrap">
+                Malam
+              </span>
+            </>
+          )}
+        </button>
+
         {/* Notifikasi */}
         <div className="relative" ref={notifRef}>
           <button
@@ -123,71 +209,145 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
               setNotifOpen((v) => !v);
               setProfileOpen(false);
             }}
-            aria-label={`Notifikasi penugasan (${unreadCount} belum dibaca)`}
+            aria-label={`Notifikasi penugasan (${totalBadgeCount} belum dibaca)`}
             className="relative inline-flex items-center justify-center w-10 h-10 rounded bg-surface text-on-surface border border-outline hover:bg-hover-tint transition-colors"
           >
             <Bell className="w-4 h-4" aria-hidden={true} />
-            {unreadCount > 0 && (
+            {totalBadgeCount > 0 && (
               <span
                 aria-hidden="true"
-                className="absolute -top-1.5 -right-1.5 inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-danger text-on-danger font-label text-label-sm tabular-nums"
+                className={`absolute -top-1.5 -right-1.5 inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full font-label text-label-sm tabular-nums ${
+                  unreadSpAlerts.length > 0
+                    ? 'bg-danger text-on-danger animate-pulse'
+                    : 'bg-danger text-on-danger'
+                }`}
               >
-                {unreadCount}
+                {totalBadgeCount}
               </span>
             )}
           </button>
 
           {notifOpen && (
             <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-lg bg-surface border border-outline shadow-lg z-50 overflow-hidden">
-              <div className="px-4 py-3 border-b border-outline flex items-center justify-between">
+              <div className="px-4 py-3 border-b border-outline flex items-center justify-between gap-2">
                 <span className="font-title text-title-md text-on-surface">
-                  Notifikasi Penugasan
+                  Notifikasi &amp; Pengingat SP
                 </span>
-                {unreadCount > 0 && (
+                {totalBadgeCount > 0 && (
                   <button
                     type="button"
-                    onClick={markAllNotificationsRead}
-                    className="font-label text-label-sm text-primary hover:underline"
+                    onClick={handleMarkAllRead}
+                    className="font-label text-label-sm text-primary hover:underline whitespace-nowrap"
                   >
                     Tandai dibaca
                   </button>
                 )}
               </div>
-              <ul className="divide-y divide-outline max-h-80 overflow-y-auto">
-                {notifications.length === 0 ? (
-                  <li className="p-4 text-center font-body text-body-sm text-on-surface-variant">
-                    Belum ada notifikasi.
-                  </li>
-                ) : (
-                  notifications.map((n) => (
-                    <li key={n.id}>
+
+              <div className="max-h-96 overflow-y-auto divide-y divide-outline">
+                {/* Pengingat Otomatis Batas Waktu SP */}
+                {spAlerts.length > 0 && (
+                  <div className="bg-warning-container/20">
+                    <div className="px-4 py-2 border-b border-outline/60 flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-label text-[11px] uppercase text-on-warning-container">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden={true} />
+                        Pengingat Batas Waktu SP ({spAlerts.length})
+                      </span>
                       <button
                         type="button"
                         onClick={() => {
-                          markNotificationRead(n.id);
-                          setActiveRoute(n.route);
+                          setActiveRoute('monitoring');
                           setNotifOpen(false);
                         }}
-                        className={`w-full text-left px-4 py-3 hover:bg-hover-tint transition-colors ${
-                          n.read ? 'bg-surface' : 'bg-primary-container/50'
-                        }`}
+                        className="font-label text-[11px] text-primary hover:underline"
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="font-label text-label-lg text-on-surface">
-                            {n.title}
-                          </span>
-                          <span className="font-label text-[11px] text-on-surface-variant whitespace-nowrap">
-                            {n.timestamp}
-                          </span>
-                        </div>
-                        <p className="font-body text-body-sm text-on-surface-variant mt-0.5">
-                          {n.description}
-                        </p>
+                        Monitoring
                       </button>
-                    </li>
-                  ))
+                    </div>
+                    <ul className="divide-y divide-outline/60">
+                      {spAlerts.map(({ assignment, info }) => {
+                        const isUnread = !dismissedAlertKeys.includes(info.alertKey);
+                        const isUrgent = info.level === 'expired' || info.level === 'due-today';
+                        return (
+                          <li key={info.alertKey}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handleDismissAlertKey(info.alertKey);
+                                if (onInspect) {
+                                  onInspect(assignment);
+                                } else {
+                                  setActiveRoute('monitoring');
+                                }
+                                setNotifOpen(false);
+                              }}
+                              className={`w-full text-left px-4 py-2.5 hover:bg-hover-tint transition-colors ${
+                                isUnread
+                                  ? isUrgent
+                                    ? 'bg-danger-container/25'
+                                    : 'bg-warning-container/30'
+                                  : 'bg-surface'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2 mb-1">
+                                <span className="inline-flex items-center gap-1 font-mono text-[11px] text-primary tabular-nums truncate">
+                                  <Clock className="w-3 h-3 shrink-0" aria-hidden={true} />
+                                  {assignment.nomorSp || assignment.nomorRegister}
+                                </span>
+                                <SpDeadlineBadge info={info} />
+                              </div>
+                              <div className="font-label text-label-sm text-on-surface line-clamp-1">
+                                {assignment.namaPenugasan}
+                              </div>
+                              <div className="font-body text-[11px] text-on-surface-variant mt-0.5 tabular-nums">
+                                Berakhir: {formatDateId(assignment.tanggalSelesai)} •{' '}
+                                {assignment.irban}
+                              </div>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
                 )}
-              </ul>
+
+                {/* Notifikasi Aktivitas Sistem */}
+                <ul className="divide-y divide-outline">
+                  {notifications.length === 0 && spAlerts.length === 0 ? (
+                    <li className="p-4 text-center font-body text-body-sm text-on-surface-variant">
+                      Belum ada notifikasi.
+                    </li>
+                  ) : (
+                    notifications.map((n) => (
+                      <li key={n.id}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            markNotificationRead(n.id);
+                            setActiveRoute(n.route);
+                            setNotifOpen(false);
+                          }}
+                          className={`w-full text-left px-4 py-3 hover:bg-hover-tint transition-colors ${
+                            n.read ? 'bg-surface' : 'bg-primary-container/50'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="font-label text-label-lg text-on-surface">
+                              {n.title}
+                            </span>
+                            <span className="font-label text-[11px] text-on-surface-variant whitespace-nowrap">
+                              {n.timestamp}
+                            </span>
+                          </div>
+                          <p className="font-body text-body-sm text-on-surface-variant mt-0.5">
+                            {n.description}
+                          </p>
+                        </button>
+                      </li>
+                    ))
+                  )}
+                </ul>
+              </div>
             </div>
           )}
         </div>

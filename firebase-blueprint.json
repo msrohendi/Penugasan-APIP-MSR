@@ -1,0 +1,164 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Metadata sinkronisasi ruang kerja pengguna untuk akses lintas perangkat.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "tahunAnggaran": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "activeUserId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "opdChunkCount": {
+          "type": "integer"
+        },
+        "schemaVersion": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "tahunAnggaran", "activeUserId", "opdChunkCount", "schemaVersion", "createdAt", "updatedAt"]
+    },
+    "WorkspaceSection": {
+      "title": "WorkspaceSection",
+      "description": "Bagian data aplikasi (penugasan, dokumen, pegawai, jenis pengawasan, penanggung jawab, jabatan, pangkat, pengaturan, notifikasi, profil pengguna, hak akses, log aktivitas, templat dokumen).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "section": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^(assignments|documents|masterPegawai|masterJenisPengawasan|masterPenanggungJawab|masterJabatan|masterPangkat|settings|notifications|userProfiles|rolePermissions|auditLogs|docTemplates)$"
+        },
+        "items": {
+          "type": "array"
+        },
+        "data": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "section", "createdAt", "updatedAt"]
+    },
+    "OpdChunk": {
+      "title": "OpdChunk",
+      "description": "Potongan daftar Master Entitas Auditi (maksimal 250 entitas per dokumen) agar aman di bawah batas ukuran dokumen Firestore.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chunkIndex": {
+          "type": "integer"
+        },
+        "items": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "chunkIndex", "items", "createdAt", "updatedAt"]
+    },
+    "AssetChunk": {
+      "title": "AssetChunk",
+      "description": "Potongan file KOP Dinas, Logo Aplikasi, dan Dokumen Template (maksimal ~350 KB base64 per dokumen) untuk sinkronisasi lintas perangkat.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assetKey": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^(kop_dinas|logo_aplikasi|tpl_[0-9]+)$"
+        },
+        "chunkIndex": {
+          "type": "integer"
+        },
+        "totalChunks": {
+          "type": "integer"
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "data": {
+          "type": "string",
+          "maxLength": 400000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "assetKey", "chunkIndex", "totalChunks", "data", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Profil dan metadata ruang kerja sinkronisasi lintas perangkat milik pengguna."
+    },
+    "/users/{userId}/sections/{sectionId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSection" },
+      "description": "Slice data aplikasi milik pengguna menggunakan native Maps dan Lists."
+    },
+    "/users/{userId}/opdChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/OpdChunk" },
+      "description": "Potongan data Master Entitas Auditi milik pengguna (maksimal 250 entitas per dokumen)."
+    },
+    "/users/{userId}/assetChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/AssetChunk" },
+      "description": "Potongan file KOP Dinas, Logo Aplikasi, dan Dokumen Template milik pengguna untuk sinkronisasi lintas perangkat."
+    }
+  }
+}

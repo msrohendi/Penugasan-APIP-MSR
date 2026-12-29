@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   BellRing,
   Briefcase,
   CheckCircle2,
@@ -38,6 +39,8 @@ import {
 } from '../types';
 import { formatDateId } from '../utils/dateUtils';
 import { inferCategoryFromName } from '../utils/masterDataImport';
+import { getSpAlerts, SP_EXPIRING_SOON_DAYS } from '../utils/spDeadline';
+import { SpDeadlineBadge } from '../components/SpDeadlineBadge';
 import { StatusBadge } from '../components/StatusBadge';
 
 const OBJECT_CATEGORY_COLORS: Record<AuditiCategory, string> = {
@@ -63,6 +66,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onInspect }) => {
   const {
     assignments,
     masterOpd,
+    masterPenanggungJawab,
     tahunAnggaran,
     setActiveRoute,
     setEditingAssignmentId,
@@ -74,6 +78,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onInspect }) => {
   const [hoveredBar, setHoveredBar] = useState<string | null>(null);
   const [hoveredSegment, setHoveredSegment] = useState<string | null>(null);
   const [chartScope, setChartScope] = useState<'ALL' | 'YEAR'>('ALL');
+  const [irbanChartMode, setIrbanChartMode] = useState<'STACKED' | 'TOTAL'>('STACKED');
+
+  const spAlerts = useMemo(() => getSpAlerts(assignments), [assignments]);
+  const spExpiredCount = useMemo(
+    () =>
+      spAlerts.filter((item) => item.info.level === 'expired' || item.info.level === 'due-today')
+        .length,
+    [spAlerts]
+  );
+  const spSoonCount = spAlerts.length - spExpiredCount;
 
   const stats = useMemo(() => {
     const yearMultiplier = tahunAnggaran === 2026 ? 1 : 0.82;
@@ -244,7 +258,22 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onInspect }) => {
   }, [assignments, chartScope, tahunAnggaran]);
 
   const irbanChartData = useMemo(() => {
-    return IRBAN_OPTIONS.map((irban) => {
+    const seen = new Set<string>();
+    const unitNames: string[] = [];
+    const addUnit = (name?: string) => {
+      const clean = (name || '').trim();
+      if (clean && !seen.has(clean)) {
+        seen.add(clean);
+        unitNames.push(clean);
+      }
+    };
+    IRBAN_OPTIONS.forEach(addUnit);
+    masterPenanggungJawab.forEach((pj) => {
+      if (pj.aktif) addUnit(pj.nama);
+    });
+    chartAssignments.forEach((a) => addUnit(a.irban));
+
+    return unitNames.map((irban) => {
       const list = chartAssignments.filter((a) => a.irban === irban);
       const selesai = list.filter((a) => a.status === 'Selesai').length;
       const berjalan = list.filter((a) => a.status === 'Diterbitkan').length;
@@ -266,10 +295,25 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onInspect }) => {
         Berjalan: berjalan,
         Proses: proses,
         'Draft/Revisi': draftRevisi,
+        Total: list.length,
         total: list.length,
       };
     });
-  }, [chartAssignments]);
+  }, [chartAssignments, masterPenanggungJawab]);
+
+  const irbanTotals = useMemo(() => {
+    const selesai = irbanChartData.reduce((acc, r) => acc + r.Selesai, 0);
+    const berjalan = irbanChartData.reduce((acc, r) => acc + r.Berjalan, 0);
+    const proses = irbanChartData.reduce((acc, r) => acc + r.Proses, 0);
+    const draftRevisi = irbanChartData.reduce((acc, r) => acc + r['Draft/Revisi'], 0);
+    return {
+      selesai,
+      berjalan,
+      proses,
+      draftRevisi,
+      total: chartAssignments.length,
+    };
+  }, [chartAssignments.length, irbanChartData]);
 
   const masterCategoryByName = useMemo(() => {
     const map = new Map<string, AuditiCategory>();
@@ -352,6 +396,83 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onInspect }) => {
 
   return (
     <div className="flex flex-col gap-section">
+      {/* Peringatan Otomatis SP Mendekati / Lewat Batas Waktu */}
+      {spAlerts.length > 0 && (
+        <section
+          aria-label="Pengingat otomatis batas waktu Surat Perintah"
+          className={`rounded-lg border p-gutter-md flex flex-col gap-3 ${
+            spExpiredCount > 0
+              ? 'bg-danger-container/30 border-danger/45'
+              : 'bg-warning-container/35 border-warning/50'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div
+                className={`w-9 h-9 rounded-md flex items-center justify-center shrink-0 ${
+                  spExpiredCount > 0
+                    ? 'bg-danger text-on-danger'
+                    : 'bg-warning text-on-warning'
+                }`}
+              >
+                <AlertTriangle className="w-5 h-5" aria-hidden={true} />
+              </div>
+              <div>
+                <h2 className="font-headline text-headline-sm text-on-surface">
+                  PENGINGAT BATAS WAKTU SURAT PERINTAH (SP)
+                </h2>
+                <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
+                  {spExpiredCount > 0 && (
+                    <span>
+                      <strong className="text-on-danger-container">{spExpiredCount} SP</strong> lewat
+                      / berakhir hari ini
+                    </span>
+                  )}
+                  {spExpiredCount > 0 && spSoonCount > 0 && ' • '}
+                  {spSoonCount > 0 && (
+                    <span>
+                      <strong className="text-on-warning-container">{spSoonCount} SP</strong> akan
+                      berakhir dalam ≤ {SP_EXPIRING_SOON_DAYS} hari
+                    </span>
+                  )}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveRoute('monitoring')}
+              className="px-3.5 py-2 rounded bg-surface border border-outline text-on-surface hover:bg-hover-tint font-label text-label-sm whitespace-nowrap"
+            >
+              Pantau di Monitoring
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            {spAlerts.slice(0, 3).map(({ assignment, info }) => (
+              <button
+                key={assignment.id}
+                type="button"
+                onClick={() => onInspect(assignment)}
+                className="text-left rounded-md border border-outline bg-surface px-3.5 py-2.5 hover:bg-hover-tint transition-colors flex flex-col gap-1"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[11px] text-primary tabular-nums truncate">
+                    {assignment.nomorSp || assignment.nomorRegister}
+                  </span>
+                  <SpDeadlineBadge info={info} />
+                </div>
+                <div className="font-label text-label-sm text-on-surface truncate">
+                  {assignment.namaPenugasan}
+                </div>
+                <div className="font-body text-[11px] text-on-surface-variant tabular-nums truncate">
+                  {assignment.irban} • Selesai {formatDateId(assignment.tanggalSelesai)}
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Baris 1: 5 Summary Cards */}
       <section
         aria-label="Ringkasan statistik penugasan"
@@ -478,7 +599,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onInspect }) => {
                   cy="21"
                   r="15.915"
                   fill="transparent"
-                  stroke="#E5E9F2"
+                  stroke="var(--color-outline)"
                   strokeWidth="5.5"
                 />
                 {donutData.map((seg) => (
@@ -680,21 +801,69 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onInspect }) => {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-stretch">
-          {/* Grafik Recharts: Rekapitulasi Penugasan per Irban */}
+          {/* Grafik Recharts: Rekapitulasi Penugasan per Tim Irban */}
           <article className="lg:col-span-6 bg-surface text-on-surface rounded-lg border border-outline p-gutter-lg shadow-sm flex flex-col gap-3">
-            <header className="flex items-start justify-between gap-2">
+            <header className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h3 className="font-headline text-headline-sm text-on-surface">
-                  Penugasan per Irban
+                  Rekapitulasi Penugasan per Tim Irban
                 </h3>
                 <p className="font-body text-[12px] text-on-surface-variant">
-                  Rincian status penugasan di setiap Inspektorat Pembantu
+                  Rincian jumlah dan status penugasan di setiap tim Irban / Penanggung Jawab
                 </p>
               </div>
-              <span className="px-2.5 py-1 rounded bg-background border border-outline font-label text-[11px] text-on-surface tabular-nums whitespace-nowrap">
-                {chartAssignments.length} penugasan
-              </span>
+              <div className="inline-flex items-center rounded border border-outline bg-background p-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIrbanChartMode('STACKED')}
+                  className={`px-2.5 py-1 rounded font-label text-[11px] transition-colors ${
+                    irbanChartMode === 'STACKED'
+                      ? 'bg-primary text-on-primary'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  Per Status
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIrbanChartMode('TOTAL')}
+                  className={`px-2.5 py-1 rounded font-label text-[11px] transition-colors ${
+                    irbanChartMode === 'TOTAL'
+                      ? 'bg-primary text-on-primary'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  Total
+                </button>
+              </div>
             </header>
+
+            <div className="grid grid-cols-4 gap-2">
+              <div className="rounded border border-outline bg-background px-2.5 py-1.5">
+                <div className="font-label text-[10px] uppercase text-on-surface-variant">Total</div>
+                <div className="font-title text-sm text-on-surface tabular-nums">
+                  {irbanTotals.total}
+                </div>
+              </div>
+              <div className="rounded border border-outline bg-background px-2.5 py-1.5">
+                <div className="font-label text-[10px] uppercase text-on-surface-variant">Selesai</div>
+                <div className="font-title text-sm text-success tabular-nums">
+                  {irbanTotals.selesai}
+                </div>
+              </div>
+              <div className="rounded border border-outline bg-background px-2.5 py-1.5">
+                <div className="font-label text-[10px] uppercase text-on-surface-variant">Berjalan</div>
+                <div className="font-title text-sm text-primary tabular-nums">
+                  {irbanTotals.berjalan}
+                </div>
+              </div>
+              <div className="rounded border border-outline bg-background px-2.5 py-1.5">
+                <div className="font-label text-[10px] uppercase text-on-surface-variant">Proses</div>
+                <div className="font-title text-sm text-warning tabular-nums">
+                  {irbanTotals.proses + irbanTotals.draftRevisi}
+                </div>
+              </div>
+            </div>
 
             {chartAssignments.length === 0 ? (
               <div className="h-[280px] flex flex-col items-center justify-center text-center rounded-md border border-dashed border-outline bg-background px-4">
@@ -710,46 +879,65 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onInspect }) => {
                 </button>
               </div>
             ) : (
-              <div className="w-full h-[340px]">
+              <div className="w-full h-[300px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={irbanChartData}
                     margin={{ top: 10, right: 12, left: -16, bottom: 4 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E5E9F2" vertical={false} />
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      stroke="var(--color-outline)"
+                      vertical={false}
+                    />
                     <XAxis
                       dataKey="irban"
-                      tick={{ fontSize: 12, fill: '#475569' }}
-                      axisLine={{ stroke: '#CBD5E1' }}
+                      tick={{ fontSize: 11, fill: 'var(--color-on-surface-variant)' }}
+                      axisLine={{ stroke: 'var(--color-outline)' }}
                       tickLine={false}
                     />
                     <YAxis
                       allowDecimals={false}
-                      tick={{ fontSize: 12, fill: '#475569' }}
+                      tick={{ fontSize: 11, fill: 'var(--color-on-surface-variant)' }}
                       axisLine={false}
                       tickLine={false}
                     />
                     <Tooltip
-                      cursor={{ fill: 'rgba(36, 87, 214, 0.06)' }}
+                      cursor={{ fill: 'rgba(76, 126, 243, 0.08)' }}
                       contentStyle={{
-                        backgroundColor: '#FFFFFF',
-                        border: '1px solid #CBD5E1',
+                        backgroundColor: 'var(--color-surface)',
+                        color: 'var(--color-on-surface)',
+                        border: '1px solid var(--color-outline)',
                         borderRadius: '8px',
                         fontSize: '12px',
-                        boxShadow: '0 4px 12px rgba(15, 23, 42, 0.08)',
+                        boxShadow: '0 4px 12px rgba(15, 23, 42, 0.16)',
                       }}
+                      itemStyle={{ color: 'var(--color-on-surface)' }}
+                      labelStyle={{ color: 'var(--color-on-surface)', fontWeight: 600 }}
                     />
                     <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
-                    <Bar dataKey="Selesai" stackId="a" fill="#18A66A" maxBarSize={44} />
-                    <Bar dataKey="Berjalan" stackId="a" fill="#2457D6" maxBarSize={44} />
-                    <Bar dataKey="Proses" stackId="a" fill="#7652D6" maxBarSize={44} />
-                    <Bar
-                      dataKey="Draft/Revisi"
-                      stackId="a"
-                      fill="#F59E0B"
-                      radius={[4, 4, 0, 0]}
-                      maxBarSize={44}
-                    />
+                    {irbanChartMode === 'STACKED' ? (
+                      <>
+                        <Bar dataKey="Selesai" stackId="a" fill="#18A66A" maxBarSize={44} />
+                        <Bar dataKey="Berjalan" stackId="a" fill="#2457D6" maxBarSize={44} />
+                        <Bar dataKey="Proses" stackId="a" fill="#7652D6" maxBarSize={44} />
+                        <Bar
+                          dataKey="Draft/Revisi"
+                          stackId="a"
+                          fill="#F59E0B"
+                          radius={[4, 4, 0, 0]}
+                          maxBarSize={44}
+                        />
+                      </>
+                    ) : (
+                      <Bar
+                        dataKey="Total"
+                        name="Total Penugasan"
+                        fill="var(--color-primary)"
+                        radius={[4, 4, 0, 0]}
+                        maxBarSize={44}
+                      />
+                    )}
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -793,19 +981,23 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onInspect }) => {
                     layout="vertical"
                     margin={{ top: 6, right: 24, left: 10, bottom: 4 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E5E9F2" horizontal={false} />
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      stroke="var(--color-outline)"
+                      horizontal={false}
+                    />
                     <XAxis
                       type="number"
                       allowDecimals={false}
-                      tick={{ fontSize: 12, fill: '#475569' }}
-                      axisLine={{ stroke: '#CBD5E1' }}
+                      tick={{ fontSize: 12, fill: 'var(--color-on-surface-variant)' }}
+                      axisLine={{ stroke: 'var(--color-outline)' }}
                       tickLine={false}
                     />
                     <YAxis
                       type="category"
                       dataKey="kategori"
                       width={130}
-                      tick={{ fontSize: 11, fill: '#1E293B' }}
+                      tick={{ fontSize: 11, fill: 'var(--color-on-surface)' }}
                       axisLine={false}
                       tickLine={false}
                     />

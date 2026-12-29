@@ -245,6 +245,10 @@ export function applyOfficialPenanggungJawab(items: MasterOpd[]): {
 
 const PJ_JABATAN_ALIASES: { matchPj: RegExp; matchPegawai: RegExp }[] = [
   {
+    matchPj: /\binspektur(\s+daerah)?\b(?!\s+pembantu)/,
+    matchPegawai: /\binspektur(\s+daerah)?\b(?!\s+pembantu)/,
+  },
+  {
     matchPj: /\bsekretariat\b|\bsekretaris\s+inspektorat\b/,
     matchPegawai: /\bsekretaris(\s+inspektorat)?(\s+daerah)?\b/,
   },
@@ -292,7 +296,7 @@ export function findPegawaiForPenanggungJawab(
     if (exact) return exact;
   }
 
-  // 2. Alias struktural pimpinan unit (Sekretaris / Irban I, II, III, ARB, Khusus)
+  // 2. Alias struktural pimpinan unit (Inspektur / Sekretaris / Irban I, II, III, ARB, Khusus)
   const pjCombined = `${targetNama} ${targetJab}`.trim();
   for (const rule of PJ_JABATAN_ALIASES) {
     if (rule.matchPj.test(targetJab) || rule.matchPj.test(pjCombined)) {
@@ -345,6 +349,7 @@ export function syncPenanggungJawabFromPegawai(
 }
 
 const CANONICAL_PJ_ORDER = [
+  'inspektur',
   'sekretariat',
   'irban i',
   'irban ii',
@@ -354,9 +359,23 @@ const CANONICAL_PJ_ORDER = [
 ];
 
 /**
+ * Memastikan unit Inspektur (PJ-01) tersedia tanpa menimpa data Pejabat & NIP unit yang sudah ada.
+ */
+export function ensureCanonicalPenanggungJawab(
+  pjList: MasterPenanggungJawab[],
+  defaults: MasterPenanggungJawab[]
+): MasterPenanggungJawab[] {
+  const hasInspektur = pjList.some((item) => normalizeText(item.nama) === 'inspektur');
+  if (hasInspektur) return pjList;
+  const defaultInspektur = defaults.find((item) => normalizeText(item.nama) === 'inspektur');
+  if (!defaultInspektur) return pjList;
+  return [defaultInspektur, ...pjList];
+}
+
+/**
  * Mengurutkan unit Penanggung Jawab sesuai susunan resmi
- * (Sekretariat, Irban I, Irban II, Irban III, Irban ARB, Irban Khusus, lalu unit tambahan)
- * dan merapikan kode urutnya secara berurutan (PJ-01, PJ-02, PJ-03, ...).
+ * (Inspektur, Sekretariat, Irban I, Irban II, Irban III, Irban ARB, Irban Khusus, lalu unit tambahan)
+ * dan merapikan kode urutnya secara berurutan (PJ-01 s.d. PJ-07, ...).
  */
 export function normalizePenanggungJawabOrder(
   pjList: MasterPenanggungJawab[]

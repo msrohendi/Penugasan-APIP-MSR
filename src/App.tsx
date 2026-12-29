@@ -64,7 +64,7 @@ const WorkspaceShell: React.FC = () => {
       />
 
       <div className="flex-1 flex flex-col min-w-0">
-        <Header onOpenMobileMenu={() => setMobileMenuOpen(true)} />
+        <Header onOpenMobileMenu={() => setMobileMenuOpen(true)} onInspect={setInspected} />
 
         <main className="flex-1 p-gutter-md lg:p-gutter-lg">{renderContent()}</main>
       </div>

@@ -116,8 +116,8 @@ export const PenanggungJawabPanel: React.FC = () => {
   return (
     <section className="bg-surface rounded-lg border border-outline p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
       {/* Ringkasan Cepat Unit Penanggung Jawab */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        {masterPenanggungJawab.slice(0, 6).map((item) => {
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3">
+        {masterPenanggungJawab.slice(0, 7).map((item) => {
           const counts = getLinkedCounts(item.nama);
           return (
             <div

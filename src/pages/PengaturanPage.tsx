@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Building2,
@@ -15,10 +15,12 @@ import {
   History,
   ImagePlus,
   LogOut,
+  Moon,
   RefreshCw,
   RotateCcw,
   Save,
   ShieldCheck,
+  Sun,
   Trash2,
   Upload,
   X,
@@ -51,6 +53,9 @@ export const PengaturanPage: React.FC = () => {
     masterOpd,
     masterPegawai,
     masterJenisPengawasan,
+    masterPenanggungJawab,
+    masterJabatan,
+    masterPangkat,
     notifications,
     activeUser,
     userProfiles,
@@ -61,6 +66,9 @@ export const PengaturanPage: React.FC = () => {
     setTahunAnggaran,
     updateSettings,
     resetAllData,
+    clearNonMasterData,
+    theme,
+    setTheme,
     downloadFullBackup,
     backupAllDataToDrive,
     restoreFullBackup,
@@ -76,6 +84,14 @@ export const PengaturanPage: React.FC = () => {
     ensureDriveFolder,
     uploadImageSettingToDrive,
     removeDriveFile,
+    cloudUser,
+    cloudSyncing,
+    cloudSynced,
+    cloudLastSyncedAt,
+    cloudError,
+    connectCloudSync,
+    disconnectCloudSync,
+    syncNowToCloud,
   } = useApipStore();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('lembaga');
@@ -85,7 +101,25 @@ export const PengaturanPage: React.FC = () => {
   const [pendingDelete, setPendingDelete] = useState<DriveFileItem | null>(null);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [pendingRestore, setPendingRestore] = useState<PendingRestore | null>(null);
+  const [pendingClearNonMaster, setPendingClearNonMaster] = useState(false);
   const [yearError, setYearError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setForm((prev) => ({
+      ...prev,
+      kopDinasDataUrl: settings.kopDinasDataUrl,
+      kopDinasFileName: settings.kopDinasFileName,
+      kopDinasUseInDocx: settings.kopDinasUseInDocx,
+      logoAplikasiDataUrl: settings.logoAplikasiDataUrl,
+      logoAplikasiFileName: settings.logoAplikasiFileName,
+    }));
+  }, [
+    settings.kopDinasDataUrl,
+    settings.kopDinasFileName,
+    settings.kopDinasUseInDocx,
+    settings.logoAplikasiDataUrl,
+    settings.logoAplikasiFileName,
+  ]);
 
   const kopInputRef = useRef<HTMLInputElement>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
@@ -453,8 +487,8 @@ export const PengaturanPage: React.FC = () => {
                 INFORMASI LEMBAGA
               </h2>
               <p className="font-body text-body-sm text-on-surface-variant">
-                Kelola koneksi Google Drive, unggah acuan KOP Dinas untuk dokumen resmi, dan atur
-                Logo Aplikasi.
+                Aktifkan sinkronisasi otomatis lintas perangkat dengan akun Google, serta kelola
+                arsip opsional Google Drive, KOP Dinas, dan Logo Aplikasi.
               </p>
             </div>
           </div>
@@ -463,7 +497,185 @@ export const PengaturanPage: React.FC = () => {
           </span>
         </header>
 
-        {/* 1A. Koneksi Google Drive */}
+        {/* 0. Mode Tampilan (Siang / Malam) */}
+        <div className="rounded-lg border border-outline bg-background p-gutter-md flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-md bg-primary-container text-on-primary-container flex items-center justify-center shrink-0">
+              {theme === 'dark' ? (
+                <Moon className="w-5 h-5" aria-hidden={true} />
+              ) : (
+                <Sun className="w-5 h-5" aria-hidden={true} />
+              )}
+            </div>
+            <div>
+              <h3 className="font-title text-title-md text-on-surface">
+                Mode Tampilan (Siang / Malam)
+              </h3>
+              <p className="font-body text-body-sm text-on-surface-variant mt-0.5">
+                Pilih tampilan terang untuk ruang kerja siang hari atau tampilan gelap untuk
+                kenyamanan mata di malam hari. Pilihan otomatis tersimpan di perangkat ini.
+              </p>
+            </div>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Pilih mode tampilan"
+            className="inline-flex items-center rounded-md border border-outline bg-surface p-1 gap-1 shrink-0"
+          >
+            <button
+              type="button"
+              onClick={() => setTheme('light')}
+              aria-pressed={theme === 'light'}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded font-label text-label-sm transition-colors ${
+                theme === 'light'
+                  ? 'bg-primary text-on-primary shadow-sm'
+                  : 'text-on-surface-variant hover:text-on-surface hover:bg-hover-tint'
+              }`}
+            >
+              <Sun className="w-4 h-4" aria-hidden={true} />
+              <span>Siang</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme('dark')}
+              aria-pressed={theme === 'dark'}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded font-label text-label-sm transition-colors ${
+                theme === 'dark'
+                  ? 'bg-primary text-on-primary shadow-sm'
+                  : 'text-on-surface-variant hover:text-on-surface hover:bg-hover-tint'
+              }`}
+            >
+              <Moon className="w-4 h-4" aria-hidden={true} />
+              <span>Malam</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 1. Sinkronisasi Cloud Lintas Perangkat */}
+        <div className="rounded-lg border border-outline bg-background p-gutter-md flex flex-col gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div
+                className={`w-10 h-10 rounded-md flex items-center justify-center shrink-0 ${
+                  cloudUser
+                    ? 'bg-success-container text-on-success-container'
+                    : 'bg-primary-container text-on-primary-container'
+                }`}
+              >
+                {cloudUser ? (
+                  <Cloud className="w-5 h-5" aria-hidden={true} />
+                ) : (
+                  <CloudOff className="w-5 h-5" aria-hidden={true} />
+                )}
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-title text-title-md text-on-surface">
+                    Sinkronisasi Data Lintas Perangkat
+                  </h3>
+                  <span
+                    className={`px-2.5 py-0.5 rounded font-label text-label-sm ${
+                      cloudUser
+                        ? 'bg-success-container text-on-success-container'
+                        : 'bg-draft-surface text-on-draft-surface'
+                    }`}
+                  >
+                    {cloudSyncing
+                      ? 'Menyinkronkan...'
+                      : cloudUser && cloudSynced
+                      ? 'Tersinkron'
+                      : cloudUser
+                      ? 'Aktif'
+                      : 'Belum Masuk'}
+                  </span>
+                </div>
+                <p className="font-body text-body-sm text-on-surface-variant mt-0.5">
+                  {cloudUser
+                    ? `Masuk sebagai ${cloudUser.displayName || 'Pengguna Google'} (${
+                        cloudUser.email || '-'
+                      }). Seluruh data Penugasan, Master Data, KOP Dinas, Logo Aplikasi, Dokumen Template, dan Pengaturan otomatis tersinkron lintas perangkat.`
+                    : 'Masuk dengan akun Google agar data Penugasan, Master Data, Pegawai, KOP Dinas, Logo Aplikasi, Dokumen Template, dan Pengaturan tersimpan otomatis serta langsung tersedia di perangkat lain.'}
+                </p>
+                {cloudUser && cloudLastSyncedAt && (
+                  <p className="font-body text-body-sm text-on-surface-variant mt-1">
+                    Sinkronisasi terakhir:{' '}
+                    <span className="font-mono text-mono-sm text-on-surface">
+                      {new Date(cloudLastSyncedAt).toLocaleString('id-ID', {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      })}
+                    </span>
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {!cloudUser ? (
+              <button
+                type="button"
+                disabled={cloudSyncing}
+                onClick={connectCloudSync}
+                className="gsi-material-button shrink-0"
+              >
+                <span className="gsi-material-button-icon" aria-hidden="true">
+                  <svg
+                    version="1.1"
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 48 48"
+                    style={{ display: 'block' }}
+                  >
+                    <path
+                      fill="#EA4335"
+                      d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+                    />
+                    <path
+                      fill="#4285F4"
+                      d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+                    />
+                  </svg>
+                </span>
+                <span>{cloudSyncing ? 'Menghubungkan...' : 'Masuk dengan Google'}</span>
+              </button>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={cloudSyncing}
+                  onClick={syncNowToCloud}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded border border-outline bg-surface text-on-surface hover:bg-hover-tint font-label text-label-sm disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-4 h-4 ${cloudSyncing ? 'animate-spin' : ''}`} />
+                  <span>Sinkron Sekarang</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={disconnectCloudSync}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded border border-danger bg-surface text-on-danger-container hover:bg-danger-container font-label text-label-sm"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Keluar</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {cloudError && (
+            <div className="rounded-md border border-danger bg-danger-container text-on-danger-container px-3.5 py-2.5 font-body text-body-sm">
+              {cloudError}
+            </div>
+          )}
+        </div>
+
+        {/* 1A. Koneksi Google Drive (Opsional untuk Arsip File) */}
         <div className="rounded-lg border border-outline bg-background p-gutter-md flex flex-col gap-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex items-start gap-3">
@@ -483,24 +695,24 @@ export const PengaturanPage: React.FC = () => {
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="font-title text-title-md text-on-surface">
-                    Koneksi Google Drive
+                    Arsip File Google Drive (Opsional)
                   </h3>
                   <span
-                    className={`px-2.5 py-0.5 rounded-full font-label text-label-sm ${
+                    className={`px-2.5 py-0.5 rounded font-label text-label-sm ${
                       driveConnected
                         ? 'bg-success-container text-on-success-container'
                         : 'bg-draft-surface text-on-draft-surface'
                     }`}
                   >
-                    {driveConnected ? 'Terhubung' : 'Belum Terhubung'}
+                    {driveConnected ? 'Sesi Aktif' : 'Belum Terhubung'}
                   </span>
                 </div>
                 <p className="font-body text-body-sm text-on-surface-variant mt-0.5">
                   {driveConnected
                     ? `Terhubung sebagai ${driveUser?.displayName || 'Pengguna Google'} (${
                         driveUser?.email || '-'
-                      }).`
-                    : 'Hubungkan akun Google untuk menyimpan dan mencadangkan dokumen penugasan, KOP Dinas, dan Logo Aplikasi langsung ke Google Drive.'}
+                      }) untuk unggah file DOCX dan cadangan eksternal.`
+                    : 'Gunakan hanya bila ingin mengunggah file DOCX, KOP Dinas, Logo, atau cadangan JSON langsung ke Google Drive. Untuk sinkronisasi data antar perangkat, cukup gunakan Sinkronisasi Data Lintas Perangkat di atas.'}
                 </p>
               </div>
             </div>
@@ -1031,6 +1243,100 @@ export const PengaturanPage: React.FC = () => {
             mengaktifkan cadangan langsung ke cloud.
           </p>
         )}
+
+        {/* Penghapusan Data Operasional (Selain Data Master) */}
+        <div className="pt-gutter-lg border-t border-outline flex flex-col gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-md bg-danger-container text-on-danger-container flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" aria-hidden={true} />
+              </div>
+              <div>
+                <h3 className="font-headline text-headline-sm text-on-surface">
+                  HAPUS DATA SELAIN DATA MASTER
+                </h3>
+                <p className="font-body text-body-sm text-on-surface-variant mt-0.5">
+                  Bersihkan seluruh data transaksi operasional (penugasan, dokumen hasil, notifikasi,
+                  dan log aktivitas lama) tanpa menyentuh seluruh Data Master, Pengaturan, dan Hak
+                  Akses.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPendingClearNonMaster(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded border border-danger bg-surface text-on-danger-container hover:bg-danger-container font-label text-label-sm shrink-0 transition-colors"
+            >
+              <Trash2 className="w-4 h-4" aria-hidden={true} />
+              <span>Hapus Data Selain Master</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="rounded-lg border border-danger/40 bg-danger-container/25 p-gutter-md flex flex-col gap-3">
+              <div className="flex items-center gap-2 text-on-danger-container">
+                <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden={true} />
+                <span className="font-label text-label-sm uppercase">
+                  Akan Dihapus Permanen
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                {[
+                  { label: 'Penugasan', value: assignments.length },
+                  { label: 'Dokumen Hasil', value: documents.length },
+                  { label: 'Notifikasi', value: notifications.length },
+                  { label: 'Log Aktivitas Lama', value: auditLogs.length },
+                ].map((item) => (
+                  <div
+                    key={item.label}
+                    className="rounded border border-danger/30 bg-surface px-3 py-2 flex flex-col"
+                  >
+                    <span className="font-label text-[11px] text-on-surface-variant">
+                      {item.label}
+                    </span>
+                    <span className="font-headline text-headline-sm text-on-danger-container tabular-nums">
+                      {item.value}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-success/40 bg-success-container/25 p-gutter-md flex flex-col gap-3">
+              <div className="flex items-center gap-2 text-on-success-container">
+                <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden={true} />
+                <span className="font-label text-label-sm uppercase">
+                  Tetap Aman (Tidak Dihapus)
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {[
+                  { label: 'Entitas Auditi', value: masterOpd.length },
+                  { label: 'Pegawai APIP', value: masterPegawai.length },
+                  { label: 'Jenis Pengawasan', value: masterJenisPengawasan.length },
+                  { label: 'Penanggung Jawab', value: masterPenanggungJawab.length },
+                  { label: 'Jabatan', value: masterJabatan.length },
+                  { label: 'Pangkat', value: masterPangkat.length },
+                ].map((item) => (
+                  <div
+                    key={item.label}
+                    className="rounded border border-success/30 bg-surface px-3 py-2 flex flex-col"
+                  >
+                    <span className="font-label text-[11px] text-on-surface-variant">
+                      {item.label}
+                    </span>
+                    <span className="font-headline text-headline-sm text-on-success-container tabular-nums">
+                      {item.value}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <p className="font-body text-[12px] text-on-surface-variant">
+                Pengaturan Lembaga, Template Dokumen, serta Role &amp; Hak Akses juga tetap aman.
+              </p>
+            </div>
+          </div>
+        </div>
       </section>
       )}
 
@@ -1443,6 +1749,91 @@ export const PengaturanPage: React.FC = () => {
                 className="px-4 py-2 rounded bg-primary text-on-primary hover:opacity-95 font-label text-label-sm"
               >
                 Ya, Pulihkan Data
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Hapus Data Selain Data Master */}
+      {pendingClearNonMaster && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-sidebar/60 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="clear-non-master-title"
+          onClick={() => setPendingClearNonMaster(false)}
+        >
+          <div
+            className="bg-surface rounded-lg border border-outline shadow-xl w-full max-w-lg p-gutter-lg flex flex-col gap-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-md bg-danger-container text-on-danger-container flex items-center justify-center shrink-0">
+                  <Trash2 className="w-5 h-5" aria-hidden={true} />
+                </div>
+                <h3
+                  id="clear-non-master-title"
+                  className="font-headline text-headline-md text-on-surface"
+                >
+                  Hapus Seluruh Data Selain Master?
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingClearNonMaster(false)}
+                aria-label="Tutup dialog"
+                className="p-1 rounded hover:bg-hover-tint"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="font-body text-body-sm text-on-surface-variant">
+              Tindakan ini akan mengosongkan{' '}
+              <strong className="text-on-surface">{assignments.length} penugasan</strong>,{' '}
+              <strong className="text-on-surface">{documents.length} dokumen hasil</strong>,{' '}
+              <strong className="text-on-surface">{notifications.length} notifikasi</strong>, dan{' '}
+              <strong className="text-on-surface">{auditLogs.length} log aktivitas lama</strong>.
+            </p>
+
+            <div className="rounded-md border border-success/40 bg-success-container/30 text-on-success-container px-3.5 py-2.5 font-body text-body-sm flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden={true} />
+              <span>
+                Seluruh Data Master ({masterOpd.length} Entitas Auditi, {masterPegawai.length}{' '}
+                Pegawai APIP, {masterJenisPengawasan.length} Jenis Pengawasan,{' '}
+                {masterPenanggungJawab.length} Penanggung Jawab, {masterJabatan.length} Jabatan,{' '}
+                {masterPangkat.length} Pangkat), Pengaturan, Template Dokumen, dan Hak Akses tetap
+                aman dan tidak berubah.
+              </span>
+            </div>
+
+            <div className="rounded-md border border-warning bg-warning-container text-on-warning-container px-3.5 py-2.5 font-body text-body-sm flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden={true} />
+              <span>
+                Disarankan untuk mengunduh cadangan (.JSON) terlebih dahulu sebelum melanjutkan.
+                Penghapusan ini tidak dapat dibatalkan.
+              </span>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-outline">
+              <button
+                type="button"
+                onClick={() => setPendingClearNonMaster(false)}
+                className="px-4 py-2 rounded border border-outline bg-surface text-on-surface hover:bg-hover-tint font-label text-label-sm"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  clearNonMasterData();
+                  setPendingClearNonMaster(false);
+                }}
+                className="px-4 py-2 rounded bg-danger text-on-danger hover:opacity-90 font-label text-label-sm"
+              >
+                Ya, Hapus Data Operasional
               </button>
             </div>
           </div>

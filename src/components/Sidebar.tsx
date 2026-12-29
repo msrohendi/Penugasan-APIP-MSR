@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   Activity,
-  Award,
   ClipboardList,
   Database,
   FileCheck2,
@@ -19,6 +18,7 @@ import {
 } from 'lucide-react';
 import { NavRoute } from '../types';
 import { useApipStore } from '../store/useApipStore';
+import msrLogo from '../assets/images/msr_logo_clean_1798536070572.jpg';
 
 interface NavItem {
   id: NavRoute;
@@ -213,17 +213,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </nav>
         </div>
 
-        {/* Catatan Instansi */}
+        {/* Brand Logo Footer (MSR-Kang Uchie) */}
         {!collapsed && (
-          <div className="p-gutter-md shrink-0">
-            <div className="rounded-md bg-on-sidebar/10 border border-on-sidebar/10 p-3.5 text-center">
-              <div className="w-8 h-8 rounded-full bg-warning/20 text-warning mx-auto mb-2 flex items-center justify-center">
-                <Award className="w-4 h-4" aria-hidden={true} />
-              </div>
-              <p className="font-body text-body-sm text-on-sidebar/90">
-                Inspektorat Daerah Kabupaten Sumedang • Single Source of Truth
-              </p>
-            </div>
+          <div className="px-4 py-3 border-t border-on-sidebar/10 shrink-0 flex items-center justify-center">
+            <img
+              src={msrLogo}
+              alt="MSR-Kang Uchie"
+              referrerPolicy="no-referrer"
+              className="w-full max-h-20 object-contain object-center mix-blend-lighten select-none pointer-events-none"
+            />
           </div>
         )}
       </aside>

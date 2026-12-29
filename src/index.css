@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   /* Colors from Stitch Design System */
@@ -73,11 +74,57 @@
   --shadow-elevated: 0 4px 16px -4px rgba(16, 27, 61, 0.08);
 }
 
+/* Mode Malam (Dark Mode) semantic overrides */
+.dark {
+  color-scheme: dark;
+  --color-sidebar: #090F21;
+  --color-on-sidebar: #F1F5F9;
+  --color-primary: #4C7EF3;
+  --color-on-primary: #FFFFFF;
+  --color-primary-container: #1A2B56;
+  --color-on-primary-container: #C7DBFF;
+  --color-secondary: #6094F6;
+  --color-on-secondary: #FFFFFF;
+  --color-background: #0B1224;
+  --color-on-background: #E8EEF9;
+  --color-surface: #131C33;
+  --color-on-surface: #E8EEF9;
+  --color-surface-variant: #192440;
+  --color-on-surface-variant: #9AA6BE;
+  --color-outline: #253252;
+  --color-hover-tint: #1B2848;
+  --color-navy-header: #1C2B52;
+  --color-on-navy-header: #F1F5F9;
+  --color-success: #22C57E;
+  --color-on-success: #052617;
+  --color-success-container: #0F3526;
+  --color-on-success-container: #7CEAB9;
+  --color-warning: #FBBF24;
+  --color-on-warning: #2A1B02;
+  --color-warning-container: #3D2B08;
+  --color-on-warning-container: #FDE68A;
+  --color-danger: #F06262;
+  --color-on-danger: #FFFFFF;
+  --color-danger-container: #42181E;
+  --color-on-danger-container: #FCA5A5;
+  --color-accent-purple: #8F70EC;
+  --color-on-accent-purple: #FFFFFF;
+  --color-accent-purple-container: #2A2050;
+  --color-on-accent-purple-container: #D8CCF9;
+  --color-accent-cyan: #2CC8D4;
+  --color-on-accent-cyan: #06282B;
+  --color-accent-cyan-container: #0F3840;
+  --color-on-accent-cyan-container: #A5F3FC;
+  --color-draft-surface: #1E2A47;
+  --color-on-draft-surface: #CBD5E1;
+}
+
 @layer base {
   html {
     font-family: var(--font-body);
     background-color: var(--color-background);
     color: var(--color-on-background);
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
 
   button:focus-visible,

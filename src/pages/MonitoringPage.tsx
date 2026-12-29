@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Activity, CheckCircle2, Clock, Filter, Search } from 'lucide-react';
+import { Activity, AlertTriangle, CheckCircle2, Clock, Filter, Search } from 'lucide-react';
 import { useApipStore } from '../store/useApipStore';
 import { formatPeriodId } from '../utils/dateUtils';
+import { getSpDeadlineInfo, SP_EXPIRING_SOON_DAYS } from '../utils/spDeadline';
+import { SpDeadlineBadge } from '../components/SpDeadlineBadge';
 import { StatusBadge } from '../components/StatusBadge';
 import { IRBAN_OPTIONS } from '../types';
 
@@ -11,6 +13,7 @@ export const MonitoringPage: React.FC = () => {
 
   const [irbanFilter, setIrbanFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [deadlineOnly, setDeadlineOnly] = useState(false);
   const [query, setQuery] = useState('');
 
   const allMonitored = useMemo(
@@ -21,11 +24,17 @@ export const MonitoringPage: React.FC = () => {
     [assignments]
   );
 
+  const alertCount = useMemo(
+    () => allMonitored.filter((a) => getSpDeadlineInfo(a) !== null).length,
+    [allMonitored]
+  );
+
   const monitored = useMemo(() => {
     const q = query.trim().toLowerCase();
     return allMonitored.filter((a) => {
       if (irbanFilter !== 'ALL' && a.irban !== irbanFilter) return false;
       if (statusFilter !== 'ALL' && a.status !== statusFilter) return false;
+      if (deadlineOnly && !getSpDeadlineInfo(a)) return false;
       if (!q) return true;
       return `${a.nomorRegister} ${a.namaPenugasan} ${a.irban} ${a.nomorSp || ''} ${a.opdTargets
         .map((t) => t.opdName)
@@ -33,7 +42,7 @@ export const MonitoringPage: React.FC = () => {
         .toLowerCase()
         .includes(q);
     });
-  }, [allMonitored, irbanFilter, query, statusFilter]);
+  }, [allMonitored, deadlineOnly, irbanFilter, query, statusFilter]);
 
   const avgProgress = useMemo(() => {
     if (monitored.length === 0) return 0;
@@ -93,6 +102,29 @@ export const MonitoringPage: React.FC = () => {
           </div>
         </article>
       </section>
+
+      {alertCount > 0 && (
+        <div className="rounded-lg border border-warning/50 bg-warning-container/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-on-warning-container">
+            <AlertTriangle className="w-5 h-5 shrink-0" aria-hidden={true} />
+            <span className="font-body text-body-sm">
+              Terdapat <strong className="tabular-nums">{alertCount} Surat Perintah (SP)</strong>{' '}
+              yang lewat batas waktu atau akan berakhir dalam ≤ {SP_EXPIRING_SOON_DAYS} hari.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDeadlineOnly((v) => !v)}
+            className={`px-3 py-1.5 rounded font-label text-label-sm border transition-colors ${
+              deadlineOnly
+                ? 'bg-warning text-on-warning border-warning'
+                : 'bg-surface text-on-surface border-outline hover:bg-hover-tint'
+            }`}
+          >
+            {deadlineOnly ? 'Tampilkan Semua' : `Fokus SP Mendesak (${alertCount})`}
+          </button>
+        </div>
+      )}
 
       <section className="bg-surface rounded-lg border border-outline p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
         <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -186,10 +218,18 @@ export const MonitoringPage: React.FC = () => {
               ini.
             </div>
           ) : (
-            monitored.map((a) => (
+            monitored.map((a) => {
+              const deadlineInfo = getSpDeadlineInfo(a);
+              return (
               <div
                 key={a.id}
-                className="p-gutter-md bg-surface flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-hover-tint transition-colors"
+                className={`p-gutter-md flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-hover-tint transition-colors ${
+                  deadlineInfo?.level === 'expired' || deadlineInfo?.level === 'due-today'
+                    ? 'bg-danger-container/15'
+                    : deadlineInfo
+                    ? 'bg-warning-container/15'
+                    : 'bg-surface'
+                }`}
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2 mb-1">
@@ -197,6 +237,7 @@ export const MonitoringPage: React.FC = () => {
                       {a.nomorRegister}
                     </span>
                     <StatusBadge status={a.status} compact />
+                    {deadlineInfo && <SpDeadlineBadge info={deadlineInfo} />}
                     <span className="inline-flex px-2 py-0.5 rounded bg-accent-cyan-container text-on-accent-cyan-container font-label text-[11px]">
                       {a.irban}
                     </span>
@@ -250,7 +291,8 @@ export const MonitoringPage: React.FC = () => {
                   )}
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </div>
       </section>

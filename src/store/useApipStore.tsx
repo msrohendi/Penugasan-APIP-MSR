@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_ROLE_PERMISSIONS,
   INITIAL_ASSIGNMENTS,
@@ -50,6 +50,7 @@ import {
 } from '../utils/masterDataImport';
 import {
   applyOfficialPenanggungJawab,
+  ensureCanonicalPenanggungJawab,
   normalizePenanggungJawabOrder,
   syncPenanggungJawabFromPegawai,
 } from '../utils/penanggungJawabMapping';
@@ -58,11 +59,35 @@ import {
   syncPangkatFromPegawai,
 } from '../utils/jabatanPangkatSync';
 import {
+  clearDriveTokenOnly,
   getAccessToken,
   googleSignIn,
   initAuth,
+  initAuthUser,
   logoutGoogle,
+  signInCloudUser,
 } from '../services/googleAuth';
+import {
+  chunkMasterOpd,
+  computeAssetFingerprint,
+  getTemplateAssetKey,
+  KOP_ASSET_KEY,
+  LIST_SECTION_IDS,
+  ListSectionId,
+  loadWorkspaceFromCloud,
+  LOGO_ASSET_KEY,
+  MAP_SECTION_IDS,
+  sanitizeDocTemplatesForCloud,
+  sanitizeSettingsForCloud,
+  saveAssetChunks,
+  saveListSection,
+  saveMapSection,
+  saveOpdChunks,
+  saveWorkspaceMeta,
+  SectionId,
+  stripUndefined,
+  subscribeWorkspaceUpdates,
+} from '../services/firestoreSync';
 import {
   dataUrlToBlob,
   deleteDriveFile,
@@ -73,6 +98,7 @@ import {
 } from '../services/googleDrive';
 
 const STORAGE_KEY = 'apip_sumedang_state_v1';
+const THEME_STORAGE_KEY = 'apip_sumedang_theme_v1';
 const RECOVERY_KEY = 'apip_sumedang_opd_recovery_v1';
 const FULL_ENTITIES_SEED_KEY = 'apip_sumedang_full_entities_v1';
 const FULL_DESA_SEED_KEY = 'apip_sumedang_full_desa_v1';
@@ -518,6 +544,10 @@ interface ApipContextValue {
   syncPangkatWithPegawai: () => number;
   updateSettings: (partial: Partial<AppSettings>) => void;
   resetAllData: () => void;
+  clearNonMasterData: () => void;
+  theme: 'light' | 'dark';
+  setTheme: (next: 'light' | 'dark') => void;
+  toggleTheme: () => void;
   buildFullBackupPayload: () => BackupPayload;
   downloadFullBackup: () => void;
   backupAllDataToDrive: () => Promise<boolean>;
@@ -538,6 +568,16 @@ interface ApipContextValue {
   uploadImageSettingToDrive: (kind: 'kop' | 'logo') => Promise<boolean>;
   uploadGeneratedDocToDrive: (doc: GeneratedDocument) => Promise<boolean>;
   removeDriveFile: (fileId: string, fileName: string) => Promise<boolean>;
+  // Cloud Sync (Firebase Firestore) cross-device state & actions
+  cloudUser: User | null;
+  cloudAuthReady: boolean;
+  cloudSyncing: boolean;
+  cloudSynced: boolean;
+  cloudLastSyncedAt: string | null;
+  cloudError: string | null;
+  connectCloudSync: () => Promise<boolean>;
+  disconnectCloudSync: () => Promise<void>;
+  syncNowToCloud: () => Promise<boolean>;
 }
 
 const ApipContext = createContext<ApipContextValue | null>(null);
@@ -634,7 +674,10 @@ function loadInitialState(): PersistedState {
         const basePj =
           Array.isArray(parsed.masterPenanggungJawab) &&
           parsed.masterPenanggungJawab.length > 0
-            ? parsed.masterPenanggungJawab
+            ? ensureCanonicalPenanggungJawab(
+                parsed.masterPenanggungJawab,
+                INITIAL_MASTER_PENANGGUNG_JAWAB
+              )
             : INITIAL_MASTER_PENANGGUNG_JAWAB;
         const syncedPj = normalizePenanggungJawabOrder(
           syncPenanggungJawabFromPegawai(basePj, loadedPegawai).next
@@ -713,6 +756,70 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [driveFiles, setDriveFiles] = useState<DriveFileItem[]>([]);
   const [driveError, setDriveError] = useState<string | null>(null);
 
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [theme, setThemeState] = useState<'light' | 'dark'>(() => {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === 'dark' || saved === 'light') return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    return 'light';
+  });
+
+  useEffect(() => {
+    const isDark = theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [theme]);
+
+  const setTheme = useCallback((next: 'light' | 'dark') => {
+    setThemeState(next);
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
+  const [cloudAuthReady, setCloudAuthReady] = useState(false);
+  const [cloudSyncing, setCloudSyncing] = useState(false);
+  const [cloudSynced, setCloudSynced] = useState(false);
+  const [cloudLastSyncedAt, setCloudLastSyncedAt] = useState<string | null>(null);
+  const [cloudError, setCloudError] = useState<string | null>(null);
+
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  const cloudMetaRef = useRef<{
+    uid: string | null;
+    existsWorkspace: boolean;
+    existingSections: Set<SectionId>;
+    opdChunkCount: number;
+    sectionHashes: Map<SectionId, string>;
+    opdChunkHashes: Map<number, string>;
+    assetHashes: Map<string, string>;
+    assetChunkCounts: Map<string, number>;
+    metaHash: string;
+    hydrated: boolean;
+    applyingRemote: boolean;
+  }>({
+    uid: null,
+    existsWorkspace: false,
+    existingSections: new Set<SectionId>(),
+    opdChunkCount: 0,
+    sectionHashes: new Map<SectionId, string>(),
+    opdChunkHashes: new Map<number, string>(),
+    assetHashes: new Map<string, string>(),
+    assetChunkCounts: new Map<string, number>(),
+    metaHash: '',
+    hydrated: false,
+    applyingRemote: false,
+  });
+
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -722,7 +829,7 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [state]);
 
   useEffect(() => {
-    const unsubscribe = initAuth(
+    const unsubDrive = initAuth(
       (signedInUser) => {
         setDriveUser(signedInUser);
         setDriveConnected(true);
@@ -733,7 +840,31 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setDriveFiles([]);
       }
     );
-    return unsubscribe;
+    const unsubUser = initAuthUser((user) => {
+      setCloudUser(user);
+      setCloudAuthReady(true);
+      if (!user) {
+        setCloudSynced(false);
+        setCloudError(null);
+        cloudMetaRef.current = {
+          uid: null,
+          existsWorkspace: false,
+          existingSections: new Set<SectionId>(),
+          opdChunkCount: 0,
+          sectionHashes: new Map<SectionId, string>(),
+          opdChunkHashes: new Map<number, string>(),
+          assetHashes: new Map<string, string>(),
+          assetChunkCounts: new Map<string, number>(),
+          metaHash: '',
+          hydrated: false,
+          applyingRemote: false,
+        };
+      }
+    });
+    return () => {
+      unsubDrive();
+      unsubUser();
+    };
   }, []);
 
   const showToast = useCallback(
@@ -2374,15 +2505,15 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
         auditLogs: appendAuditEntry(prev, {
           category: 'Master Data',
           action: 'Sinkronisasi Master Jabatan',
-          detail: `${result.addedCount} nama jabatan baru ditambahkan dari Data Pegawai APIP.`,
+          detail: `${result.addedCount} data jabatan ditambahkan atau disesuaikan kelompoknya dari Data Pegawai APIP.`,
         }),
       }));
       showToast(
-        `Berhasil menambahkan ${result.addedCount} jabatan baru dari Data Pegawai APIP.`,
+        `Berhasil menyinkronkan ${result.addedCount} data jabatan dari Data Pegawai APIP.`,
         'success'
       );
     } else {
-      showToast('Seluruh nama jabatan di Data Pegawai APIP sudah ada di Master Jabatan.', 'info');
+      showToast('Seluruh nama dan kelompok jabatan dari Data Pegawai APIP sudah sesuai.', 'info');
     }
     return result.addedCount;
   }, [appendAuditEntry, showToast, state.masterJabatan, state.masterPegawai]);
@@ -2499,7 +2630,10 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
         : INITIAL_MASTER_JENIS_PENGAWASAN;
       const nextMasterPj = normalizePenanggungJawabOrder(
         Array.isArray(rawData.masterPenanggungJawab) && rawData.masterPenanggungJawab.length > 0
-          ? rawData.masterPenanggungJawab
+          ? ensureCanonicalPenanggungJawab(
+              rawData.masterPenanggungJawab,
+              INITIAL_MASTER_PENANGGUNG_JAWAB
+            )
           : INITIAL_MASTER_PENANGGUNG_JAWAB
       );
       const nextMasterJabatan =
@@ -2589,6 +2723,39 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
       docTemplates: DOC_TEMPLATES.map((t) => ({ ...t })),
     });
     showToast('Data demo dikembalikan ke kondisi awal.', 'info');
+  }, [showToast]);
+
+  const clearNonMasterData = useCallback(() => {
+    setState((prev) => {
+      const actor =
+        prev.userProfiles.find((u) => u.id === prev.activeUserId) ||
+        prev.userProfiles[0] ||
+        USER_PROFILES[0];
+      const resetLog: SystemAuditLog = {
+        id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: new Date().toISOString(),
+        actorId: actor.id,
+        actorName: actor.name,
+        actorRole: actor.role,
+        actorIrban: actor.irban,
+        category: 'Pengaturan',
+        action: 'Hapus Data Selain Master',
+        detail: `Menghapus ${prev.assignments.length} penugasan, ${prev.documents.length} dokumen hasil, ${prev.notifications.length} notifikasi, dan riwayat log lama. Seluruh data master tetap aman.`,
+      };
+      return {
+        ...prev,
+        assignments: [],
+        documents: [],
+        notifications: [],
+        auditLogs: [resetLog],
+      };
+    });
+    setSelectedAssignmentId(null);
+    setEditingAssignmentId(null);
+    showToast(
+      'Data operasional selain data master berhasil dihapus. Seluruh Data Master tetap tersimpan aman.',
+      'success'
+    );
   }, [showToast]);
 
   const openAssignmentForEdit = useCallback((id: string) => {
@@ -2683,13 +2850,604 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [showToast, state.settings.gdriveFolderName]);
 
   const disconnectGoogleDrive = useCallback(async (): Promise<void> => {
-    await logoutGoogle();
+    clearDriveTokenOnly();
     setDriveUser(null);
     setDriveConnected(false);
     setDriveFiles([]);
     setDriveError(null);
-    showToast('Koneksi Google Drive diputus.', 'info');
+    showToast('Sesi Google Drive pada tab ini diputus. Sinkronisasi Cloud tetap aktif.', 'info');
   }, [showToast]);
+
+  const pushStateToCloud = useCallback(
+    async (user: User, snapshot: PersistedState, forceAll = false): Promise<boolean> => {
+      const meta = cloudMetaRef.current;
+      if (meta.uid !== user.uid) return false;
+      let wroteAny = false;
+      setCloudSyncing(true);
+      setCloudError(null);
+
+      try {
+        // 1. Save changed list sections
+        for (const sectionId of LIST_SECTION_IDS) {
+          const items = snapshot[sectionId] as unknown[];
+          const comparableItems =
+            sectionId === 'docTemplates'
+              ? sanitizeDocTemplatesForCloud(items as DocumentTemplateConfig[])
+              : stripUndefined(items);
+          const hash = JSON.stringify(comparableItems);
+          if (!forceAll && meta.sectionHashes.get(sectionId) === hash && meta.existingSections.has(sectionId)) {
+            continue;
+          }
+          await saveListSection(user.uid, sectionId, items, meta.existingSections.has(sectionId));
+          meta.existingSections.add(sectionId);
+          meta.sectionHashes.set(sectionId, hash);
+          wroteAny = true;
+        }
+
+        // 2. Save changed map sections (settings & rolePermissions)
+        for (const mapId of MAP_SECTION_IDS) {
+          const dataObj = snapshot[mapId] as unknown as Record<string, unknown>;
+          const comparableData =
+            mapId === 'settings'
+              ? sanitizeSettingsForCloud(dataObj as unknown as AppSettings)
+              : stripUndefined(dataObj);
+          const hash = JSON.stringify(comparableData);
+          if (!forceAll && meta.sectionHashes.get(mapId) === hash && meta.existingSections.has(mapId)) {
+            continue;
+          }
+          await saveMapSection(user.uid, mapId, dataObj, meta.existingSections.has(mapId));
+          meta.existingSections.add(mapId);
+          meta.sectionHashes.set(mapId, hash);
+          wroteAny = true;
+        }
+
+        // 3. Save changed chunked masterOpd
+        const chunkRes = await saveOpdChunks(
+          user.uid,
+          snapshot.masterOpd,
+          meta.opdChunkCount,
+          forceAll ? new Map<number, string>() : meta.opdChunkHashes
+        );
+        meta.opdChunkCount = chunkRes.nextChunkCount;
+        meta.opdChunkHashes = chunkRes.nextChunkHashes;
+        if (chunkRes.wroteAny) wroteAny = true;
+
+        // 3B. Save changed chunked binary assets (KOP Dinas, Logo Aplikasi, Dokumen Template)
+        const desiredAssets: { key: string; dataUrl?: string; fileName?: string }[] = [
+          {
+            key: KOP_ASSET_KEY,
+            dataUrl: snapshot.settings.kopDinasDataUrl,
+            fileName: snapshot.settings.kopDinasFileName,
+          },
+          {
+            key: LOGO_ASSET_KEY,
+            dataUrl: snapshot.settings.logoAplikasiDataUrl,
+            fileName: snapshot.settings.logoAplikasiFileName,
+          },
+          ...snapshot.docTemplates.map((tpl) => ({
+            key: getTemplateAssetKey(tpl.index),
+            dataUrl: tpl.customFileDataUrl,
+            fileName: tpl.customFileName,
+          })),
+        ];
+
+        for (const asset of desiredAssets) {
+          const fp = computeAssetFingerprint(asset.dataUrl);
+          const prevFp = meta.assetHashes.get(asset.key) || '';
+          const prevCount = meta.assetChunkCounts.get(asset.key) || 0;
+          if (!forceAll && prevFp === fp && (!fp || prevCount > 0)) {
+            continue;
+          }
+          const res = await saveAssetChunks(user.uid, asset.key, asset.dataUrl, asset.fileName, prevCount);
+          meta.assetChunkCounts.set(asset.key, res.nextChunkCount);
+          meta.assetHashes.set(asset.key, fp);
+          if (res.wroteAny) wroteAny = true;
+        }
+
+        // 4. Save workspace metadata if changed or new
+        const metaHash = `${snapshot.tahunAnggaran}|${snapshot.activeUserId}|${meta.opdChunkCount}|${user.email || ''}|${user.displayName || ''}`;
+        if (forceAll || !meta.existsWorkspace || meta.metaHash !== metaHash) {
+          await saveWorkspaceMeta(
+            user.uid,
+            {
+              email: user.email,
+              displayName: user.displayName,
+              tahunAnggaran: String(snapshot.tahunAnggaran),
+              activeUserId: snapshot.activeUserId,
+              opdChunkCount: meta.opdChunkCount,
+            },
+            meta.existsWorkspace
+          );
+          meta.existsWorkspace = true;
+          meta.metaHash = metaHash;
+          wroteAny = true;
+        }
+
+        if (wroteAny || forceAll) {
+          setCloudLastSyncedAt(new Date().toISOString());
+        }
+        setCloudSynced(true);
+        return true;
+      } catch (err) {
+        console.error('Cloud sync write error:', err);
+        setCloudError('Gagal menyinkronkan perubahan ke penyimpanan cloud. Perubahan tetap tersimpan lokal.');
+        return false;
+      } finally {
+        setCloudSyncing(false);
+      }
+    },
+    []
+  );
+
+  // Hydrate once on sign-in & attach live cross-device listeners
+  useEffect(() => {
+    if (!cloudAuthReady || !cloudUser) return;
+    let cancelled = false;
+    let unsubscribeListeners: (() => void) | null = null;
+    const uid = cloudUser.uid;
+
+    const bootstrapCloud = async () => {
+      setCloudSyncing(true);
+      setCloudError(null);
+      cloudMetaRef.current = {
+        uid,
+        existsWorkspace: false,
+        existingSections: new Set<SectionId>(),
+        opdChunkCount: 0,
+        sectionHashes: new Map<SectionId, string>(),
+        opdChunkHashes: new Map<number, string>(),
+        assetHashes: new Map<string, string>(),
+        assetChunkCounts: new Map<string, number>(),
+        metaHash: '',
+        hydrated: false,
+        applyingRemote: false,
+      };
+
+      try {
+        const remote = await loadWorkspaceFromCloud(uid);
+        if (cancelled) return;
+
+        const meta = cloudMetaRef.current;
+        meta.existsWorkspace = remote.hasWorkspace;
+        meta.existingSections = new Set<SectionId>(remote.existingSections);
+        meta.opdChunkCount = remote.opdChunkCount;
+        meta.assetChunkCounts = new Map<string, number>(remote.assetChunkCounts);
+        remote.assets.forEach((dataUrl, key) => {
+          meta.assetHashes.set(key, computeAssetFingerprint(dataUrl));
+        });
+
+        if (remote.hasWorkspace) {
+          const local = stateRef.current;
+          const nextPegawai =
+            Array.isArray(remote.masterPegawai) && remote.masterPegawai.length > 0
+              ? remote.masterPegawai
+              : local.masterPegawai;
+          const nextOpd =
+            Array.isArray(remote.masterOpd) && remote.masterOpd.length > 0
+              ? remote.masterOpd.map((o) => normalizeMasterOpd(o))
+              : local.masterOpd;
+          const basePj =
+            Array.isArray(remote.masterPenanggungJawab) && remote.masterPenanggungJawab.length > 0
+              ? ensureCanonicalPenanggungJawab(
+                  remote.masterPenanggungJawab,
+                  INITIAL_MASTER_PENANGGUNG_JAWAB
+                )
+              : local.masterPenanggungJawab;
+          const nextPj = normalizePenanggungJawabOrder(
+            syncPenanggungJawabFromPegawai(basePj, nextPegawai).next
+          );
+          const nextJabatan = syncJabatanFromPegawai(
+            Array.isArray(remote.masterJabatan) && remote.masterJabatan.length > 0
+              ? remote.masterJabatan
+              : local.masterJabatan,
+            nextPegawai
+          ).next;
+          const nextPangkat = syncPangkatFromPegawai(
+            Array.isArray(remote.masterPangkat) && remote.masterPangkat.length > 0
+              ? remote.masterPangkat
+              : local.masterPangkat,
+            nextPegawai
+          ).next;
+
+          const resolvedKopDataUrl = remote.assets.has(KOP_ASSET_KEY)
+            ? remote.assets.get(KOP_ASSET_KEY)
+            : remote.settings?.kopDinasDataUrl
+            ? remote.settings.kopDinasDataUrl
+            : remote.settings && !remote.settings.kopDinasFileName
+            ? undefined
+            : local.settings.kopDinasDataUrl;
+
+          const resolvedLogoDataUrl = remote.assets.has(LOGO_ASSET_KEY)
+            ? remote.assets.get(LOGO_ASSET_KEY)
+            : remote.settings?.logoAplikasiDataUrl
+            ? remote.settings.logoAplikasiDataUrl
+            : remote.settings && !remote.settings.logoAplikasiFileName
+            ? undefined
+            : local.settings.logoAplikasiDataUrl;
+
+          const mergedSettingsRaw = remote.settings
+            ? {
+                ...local.settings,
+                ...remote.settings,
+                kopDinasDataUrl: resolvedKopDataUrl,
+                logoAplikasiDataUrl: resolvedLogoDataUrl,
+              }
+            : {
+                ...local.settings,
+                kopDinasDataUrl: resolvedKopDataUrl,
+                logoAplikasiDataUrl: resolvedLogoDataUrl,
+              };
+          const nextSettings = normalizeSettings(mergedSettingsRaw);
+          const nextUsers = remote.userProfiles
+            ? normalizeUserProfiles(remote.userProfiles)
+            : local.userProfiles;
+          const nextRoles = remote.rolePermissions
+            ? normalizeRolePermissions(remote.rolePermissions)
+            : local.rolePermissions;
+
+          const localTplMap = new Map(local.docTemplates.map((t) => [t.index, t]));
+          const baseDocTemplates = remote.docTemplates
+            ? normalizeDocTemplates(remote.docTemplates)
+            : local.docTemplates;
+          const nextDocTemplates = baseDocTemplates.map((tpl) => {
+            const key = getTemplateAssetKey(tpl.index);
+            const localMatch = localTplMap.get(tpl.index);
+            const resolvedFileDataUrl = remote.assets.has(key)
+              ? remote.assets.get(key)
+              : tpl.customFileDataUrl
+              ? tpl.customFileDataUrl
+              : remote.docTemplates && !tpl.customFileName
+              ? undefined
+              : localMatch?.customFileDataUrl;
+            return {
+              ...tpl,
+              customFileDataUrl: resolvedFileDataUrl,
+            };
+          });
+
+          const nextState: PersistedState = {
+            assignments:
+              Array.isArray(remote.assignments) && remote.assignments.length > 0
+                ? remote.assignments
+                : local.assignments,
+            documents: Array.isArray(remote.documents) ? remote.documents : local.documents,
+            masterOpd: nextOpd,
+            masterPegawai: nextPegawai,
+            masterJenisPengawasan:
+              Array.isArray(remote.masterJenisPengawasan) &&
+              remote.masterJenisPengawasan.length > 0
+                ? remote.masterJenisPengawasan
+                : local.masterJenisPengawasan,
+            masterPenanggungJawab: nextPj,
+            masterJabatan: nextJabatan,
+            masterPangkat: nextPangkat,
+            settings: nextSettings,
+            notifications: Array.isArray(remote.notifications)
+              ? remote.notifications
+              : local.notifications,
+            activeUserId:
+              remote.activeUserId && nextUsers.some((u) => u.id === remote.activeUserId)
+                ? remote.activeUserId
+                : nextUsers[0]?.id || local.activeUserId,
+            tahunAnggaran: Number(remote.tahunAnggaran) || nextSettings.defaultTahunAnggaran,
+            userProfiles: nextUsers,
+            rolePermissions: nextRoles,
+            auditLogs: Array.isArray(remote.auditLogs)
+              ? remote.auditLogs.slice(0, MAX_AUDIT_LOGS)
+              : local.auditLogs,
+            docTemplates: nextDocTemplates,
+          };
+
+          // Seed hashes from remote snapshot to avoid redundant no-op writes
+          for (const sectionId of LIST_SECTION_IDS) {
+            if (remote.existingSections.has(sectionId)) {
+              const rawItems = (remote as unknown as Record<string, unknown>)[sectionId];
+              if (Array.isArray(rawItems)) {
+                const comparable =
+                  sectionId === 'docTemplates'
+                    ? sanitizeDocTemplatesForCloud(rawItems as DocumentTemplateConfig[])
+                    : stripUndefined(rawItems);
+                meta.sectionHashes.set(sectionId, JSON.stringify(comparable));
+              }
+            }
+          }
+          if (remote.settings) {
+            meta.sectionHashes.set(
+              'settings',
+              JSON.stringify(sanitizeSettingsForCloud(nextSettings))
+            );
+          }
+          if (remote.rolePermissions) {
+            meta.sectionHashes.set('rolePermissions', JSON.stringify(stripUndefined(nextRoles)));
+          }
+          const remoteChunks = chunkMasterOpd(nextOpd);
+          remoteChunks.forEach((chunk, idx) => {
+            meta.opdChunkHashes.set(idx, JSON.stringify(stripUndefined(chunk)));
+          });
+          meta.metaHash = `${nextState.tahunAnggaran}|${nextState.activeUserId}|${remoteChunks.length}|${cloudUser.email || ''}|${cloudUser.displayName || ''}`;
+
+          // Cek apakah ada aset lokal yang belum terunggah ke assetChunks cloud (migrasi otomatis)
+          const hasUnmigratedLocalAsset =
+            (Boolean(nextSettings.kopDinasDataUrl) && !remote.assets.has(KOP_ASSET_KEY)) ||
+            (Boolean(nextSettings.logoAplikasiDataUrl) && !remote.assets.has(LOGO_ASSET_KEY)) ||
+            nextDocTemplates.some(
+              (tpl) =>
+                Boolean(tpl.customFileDataUrl) && !remote.assets.has(getTemplateAssetKey(tpl.index))
+            );
+
+          meta.applyingRemote = true;
+          setState(nextState);
+          setTimeout(() => {
+            cloudMetaRef.current.applyingRemote = false;
+          }, 0);
+          meta.hydrated = true;
+          setCloudSynced(true);
+          setCloudLastSyncedAt(new Date().toISOString());
+
+          if (hasUnmigratedLocalAsset && !cancelled) {
+            void pushStateToCloud(cloudUser, nextState, false);
+          }
+        } else {
+          // Brand-new account: seed cloud once with current local data
+          meta.hydrated = true;
+          await pushStateToCloud(cloudUser, stateRef.current, true);
+        }
+
+        if (cancelled) return;
+        unsubscribeListeners = subscribeWorkspaceUpdates(uid, {
+          onSectionUpdate: (sectionId, payload) => {
+            const currentMeta = cloudMetaRef.current;
+            if (currentMeta.uid !== uid || !currentMeta.hydrated) return;
+            const comparablePayload =
+              sectionId === 'settings' && !Array.isArray(payload)
+                ? sanitizeSettingsForCloud(payload as unknown as AppSettings)
+                : sectionId === 'docTemplates' && Array.isArray(payload)
+                ? sanitizeDocTemplatesForCloud(payload as DocumentTemplateConfig[])
+                : stripUndefined(payload);
+            const incomingHash = JSON.stringify(comparablePayload);
+            if (currentMeta.sectionHashes.get(sectionId) === incomingHash) return;
+            currentMeta.sectionHashes.set(sectionId, incomingHash);
+            currentMeta.existingSections.add(sectionId);
+            currentMeta.applyingRemote = true;
+
+            setState((prev) => {
+              if (sectionId === 'settings' && !Array.isArray(payload)) {
+                const incomingSettings = payload as Partial<AppSettings>;
+                return {
+                  ...prev,
+                  settings: normalizeSettings({
+                    ...prev.settings,
+                    ...incomingSettings,
+                    kopDinasDataUrl: incomingSettings.kopDinasDataUrl
+                      ? incomingSettings.kopDinasDataUrl
+                      : !incomingSettings.kopDinasFileName
+                      ? undefined
+                      : prev.settings.kopDinasDataUrl,
+                    logoAplikasiDataUrl: incomingSettings.logoAplikasiDataUrl
+                      ? incomingSettings.logoAplikasiDataUrl
+                      : !incomingSettings.logoAplikasiFileName
+                      ? undefined
+                      : prev.settings.logoAplikasiDataUrl,
+                  }),
+                };
+              }
+              if (sectionId === 'rolePermissions' && !Array.isArray(payload)) {
+                return {
+                  ...prev,
+                  rolePermissions: normalizeRolePermissions(payload as RolePermissionMap),
+                };
+              }
+              if (Array.isArray(payload)) {
+                if (sectionId === 'masterPenanggungJawab') {
+                  return {
+                    ...prev,
+                    masterPenanggungJawab: normalizePenanggungJawabOrder(
+                      ensureCanonicalPenanggungJawab(
+                        payload as MasterPenanggungJawab[],
+                        INITIAL_MASTER_PENANGGUNG_JAWAB
+                      )
+                    ),
+                  };
+                }
+                if (sectionId === 'userProfiles') {
+                  return {
+                    ...prev,
+                    userProfiles: normalizeUserProfiles(payload as UserProfile[]),
+                  };
+                }
+                if (sectionId === 'docTemplates') {
+                  const prevMap = new Map(prev.docTemplates.map((t) => [t.index, t]));
+                  const merged = normalizeDocTemplates(payload as DocumentTemplateConfig[]).map(
+                    (tpl) => {
+                      const prevTpl = prevMap.get(tpl.index);
+                      return {
+                        ...tpl,
+                        customFileDataUrl: tpl.customFileDataUrl
+                          ? tpl.customFileDataUrl
+                          : !tpl.customFileName
+                          ? undefined
+                          : prevTpl?.customFileDataUrl,
+                      };
+                    }
+                  );
+                  return {
+                    ...prev,
+                    docTemplates: merged,
+                  };
+                }
+                return {
+                  ...prev,
+                  [sectionId as ListSectionId]: payload,
+                };
+              }
+              return prev;
+            });
+
+            setTimeout(() => {
+              cloudMetaRef.current.applyingRemote = false;
+            }, 0);
+            setCloudLastSyncedAt(new Date().toISOString());
+          },
+          onOpdChunksUpdate: (items, chunkHashes, chunkCount) => {
+            const currentMeta = cloudMetaRef.current;
+            if (currentMeta.uid !== uid || !currentMeta.hydrated) return;
+            let changed = chunkCount !== currentMeta.opdChunkCount;
+            if (!changed) {
+              chunkHashes.forEach((hash, idx) => {
+                if (currentMeta.opdChunkHashes.get(idx) !== hash) changed = true;
+              });
+            }
+            if (!changed) return;
+            currentMeta.opdChunkHashes = chunkHashes;
+            currentMeta.opdChunkCount = chunkCount;
+            currentMeta.applyingRemote = true;
+            setState((prev) => ({
+              ...prev,
+              masterOpd: items.map((o) => normalizeMasterOpd(o)),
+            }));
+            setTimeout(() => {
+              cloudMetaRef.current.applyingRemote = false;
+            }, 0);
+            setCloudLastSyncedAt(new Date().toISOString());
+          },
+          onAssetsUpdate: (assets, assetChunkCounts) => {
+            const currentMeta = cloudMetaRef.current;
+            if (currentMeta.uid !== uid || !currentMeta.hydrated) return;
+
+            let changed = false;
+            const nextFingerprints = new Map<string, string>();
+            assets.forEach((dataUrl, key) => {
+              const fp = computeAssetFingerprint(dataUrl);
+              nextFingerprints.set(key, fp);
+              if ((currentMeta.assetHashes.get(key) || '') !== fp) {
+                changed = true;
+              }
+            });
+            const previouslySyncedKeys = new Set<string>();
+            currentMeta.assetHashes.forEach((oldFp, key) => {
+              if (oldFp) previouslySyncedKeys.add(key);
+              if (oldFp && !assets.has(key)) {
+                changed = true;
+              }
+            });
+
+            currentMeta.assetChunkCounts = new Map<string, number>(assetChunkCounts);
+            if (!changed) return;
+            currentMeta.assetHashes = nextFingerprints;
+            currentMeta.applyingRemote = true;
+
+            setState((prev) => ({
+              ...prev,
+              settings: {
+                ...prev.settings,
+                kopDinasDataUrl: assets.has(KOP_ASSET_KEY)
+                  ? assets.get(KOP_ASSET_KEY)
+                  : previouslySyncedKeys.has(KOP_ASSET_KEY)
+                  ? undefined
+                  : prev.settings.kopDinasDataUrl,
+                logoAplikasiDataUrl: assets.has(LOGO_ASSET_KEY)
+                  ? assets.get(LOGO_ASSET_KEY)
+                  : previouslySyncedKeys.has(LOGO_ASSET_KEY)
+                  ? undefined
+                  : prev.settings.logoAplikasiDataUrl,
+              },
+              docTemplates: prev.docTemplates.map((tpl) => {
+                const key = getTemplateAssetKey(tpl.index);
+                return {
+                  ...tpl,
+                  customFileDataUrl: assets.has(key)
+                    ? assets.get(key)
+                    : previouslySyncedKeys.has(key)
+                    ? undefined
+                    : tpl.customFileDataUrl,
+                };
+              }),
+            }));
+
+            setTimeout(() => {
+              cloudMetaRef.current.applyingRemote = false;
+            }, 0);
+            setCloudLastSyncedAt(new Date().toISOString());
+          },
+          onError: (err) => {
+            console.error('Cloud listener error:', err);
+            setCloudError('Sinkronisasi otomatis sempat terputus. Coba tekan Sinkron Sekarang.');
+          },
+        });
+      } catch (err) {
+        console.error('Cloud bootstrap error:', err);
+        setCloudError('Gagal memuat data cloud. Aplikasi tetap berjalan dengan data lokal.');
+      } finally {
+        if (!cancelled) {
+          setCloudSyncing(false);
+        }
+      }
+    };
+
+    void bootstrapCloud();
+    return () => {
+      cancelled = true;
+      if (unsubscribeListeners) unsubscribeListeners();
+    };
+  }, [cloudAuthReady, cloudUser, pushStateToCloud]);
+
+  // Debounced incremental save (writes ONLY dirty slices)
+  useEffect(() => {
+    if (!cloudAuthReady || !cloudUser) return;
+    const meta = cloudMetaRef.current;
+    if (meta.uid !== cloudUser.uid || !meta.hydrated || meta.applyingRemote) return;
+    const timer = setTimeout(() => {
+      if (cloudMetaRef.current.applyingRemote || !cloudMetaRef.current.hydrated) return;
+      void pushStateToCloud(cloudUser, stateRef.current, false);
+    }, 1400);
+    return () => clearTimeout(timer);
+  }, [state, cloudAuthReady, cloudUser, pushStateToCloud]);
+
+  const connectCloudSync = useCallback(async (): Promise<boolean> => {
+    setCloudSyncing(true);
+    setCloudError(null);
+    try {
+      const user = await signInCloudUser();
+      setCloudUser(user);
+      showToast(
+        `Sinkronisasi Cloud aktif untuk akun ${user.email || user.displayName}. Data otomatis tersinkron lintas perangkat.`,
+        'success'
+      );
+      return true;
+    } catch (err) {
+      console.error('Cloud sign-in error:', err);
+      setCloudError('Login Google dibatalkan atau gagal. Pastikan pop-up browser diizinkan.');
+      showToast('Gagal mengaktifkan Sinkronisasi Cloud.', 'danger');
+      return false;
+    } finally {
+      setCloudSyncing(false);
+    }
+  }, [showToast]);
+
+  const disconnectCloudSync = useCallback(async (): Promise<void> => {
+    await logoutGoogle();
+    setCloudUser(null);
+    setCloudSynced(false);
+    setCloudLastSyncedAt(null);
+    setCloudError(null);
+    setDriveUser(null);
+    setDriveConnected(false);
+    setDriveFiles([]);
+    showToast('Keluar dari akun Sinkronisasi Cloud.', 'info');
+  }, [showToast]);
+
+  const syncNowToCloud = useCallback(async (): Promise<boolean> => {
+    if (!cloudUser) {
+      return connectCloudSync();
+    }
+    const ok = await pushStateToCloud(cloudUser, stateRef.current, true);
+    if (ok) {
+      showToast('Seluruh data berhasil disinkronkan ke cloud.', 'success');
+    } else {
+      showToast('Sinkronisasi ke cloud gagal. Periksa koneksi internet Anda.', 'danger');
+    }
+    return ok;
+  }, [cloudUser, connectCloudSync, pushStateToCloud, showToast]);
 
   const refreshDriveFiles = useCallback(
     async (overrideFolderName?: string): Promise<void> => {
@@ -2978,6 +3736,10 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
     syncPangkatWithPegawai,
     updateSettings,
     resetAllData,
+    clearNonMasterData,
+    theme,
+    setTheme,
+    toggleTheme,
     buildFullBackupPayload,
     downloadFullBackup,
     backupAllDataToDrive,
@@ -2997,6 +3759,15 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
     uploadImageSettingToDrive,
     uploadGeneratedDocToDrive,
     removeDriveFile,
+    cloudUser,
+    cloudAuthReady,
+    cloudSyncing,
+    cloudSynced,
+    cloudLastSyncedAt,
+    cloudError,
+    connectCloudSync,
+    disconnectCloudSync,
+    syncNowToCloud,
   };
 
   return <ApipContext.Provider value={value}>{children}</ApipContext.Provider>;

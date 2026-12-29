@@ -1,16 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Eye,
   FileCheck2,
   FileText,
   Pencil,
   Plus,
+  RotateCcw,
   Search,
   Trash2,
 } from 'lucide-react';
 import { useApipStore } from '../store/useApipStore';
 import { AssignmentRecord, IRBAN_OPTIONS } from '../types';
 import { formatPeriodId } from '../utils/dateUtils';
+import { getSpDeadlineInfo } from '../utils/spDeadline';
+import { SpDeadlineBadge } from '../components/SpDeadlineBadge';
 import { StatusBadge } from '../components/StatusBadge';
 
 interface DaftarPenugasanPageProps {
@@ -23,6 +27,7 @@ export const DaftarPenugasanPage: React.FC<DaftarPenugasanPageProps> = ({ onInsp
   const {
     assignments,
     masterJenisPengawasan,
+    masterPenanggungJawab,
     setActiveRoute,
     setEditingAssignmentId,
     openAssignmentForEdit,
@@ -36,6 +41,39 @@ export const DaftarPenugasanPage: React.FC<DaftarPenugasanPageProps> = ({ onInsp
   const [jenisFilter, setJenisFilter] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
 
+  const irbanOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    const add = (val?: string) => {
+      const clean = (val || '').trim();
+      if (clean && !seen.has(clean)) {
+        seen.add(clean);
+        list.push(clean);
+      }
+    };
+    IRBAN_OPTIONS.forEach(add);
+    masterPenanggungJawab.forEach((pj) => {
+      if (pj.aktif) add(pj.nama);
+    });
+    assignments.forEach((a) => add(a.irban));
+    return list;
+  }, [assignments, masterPenanggungJawab]);
+
+  const jenisOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    const add = (val?: string) => {
+      const clean = (val || '').trim();
+      if (clean && !seen.has(clean)) {
+        seen.add(clean);
+        list.push(clean);
+      }
+    };
+    masterJenisPengawasan.forEach((j) => add(j.nama));
+    assignments.forEach((a) => add(a.jenisPenugasan));
+    return list;
+  }, [assignments, masterJenisPengawasan]);
+
   const summaryCounts = useMemo(() => {
     const verifikasi = assignments.filter(
       (a) => a.status === 'Verifikasi' || a.status === 'Diajukan'
@@ -45,24 +83,50 @@ export const DaftarPenugasanPage: React.FC<DaftarPenugasanPageProps> = ({ onInsp
     ).length;
     const dikembalikan = assignments.filter((a) => a.status === 'Dikembalikan').length;
     const selesai = assignments.filter((a) => a.status === 'Selesai').length;
-    return { total: assignments.length, verifikasi, persetujuan, dikembalikan, selesai };
+    const expiringSp = assignments.filter((a) => getSpDeadlineInfo(a) !== null).length;
+    return {
+      total: assignments.length,
+      verifikasi,
+      persetujuan,
+      dikembalikan,
+      selesai,
+      expiringSp,
+    };
+  }, [assignments]);
+
+  const irbanCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    assignments.forEach((a) => {
+      if (a.irban) map.set(a.irban, (map.get(a.irban) || 0) + 1);
+    });
+    return map;
+  }, [assignments]);
+
+  const jenisCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    assignments.forEach((a) => {
+      if (a.jenisPenugasan) map.set(a.jenisPenugasan, (map.get(a.jenisPenugasan) || 0) + 1);
+    });
+    return map;
   }, [assignments]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return assignments.filter((a) => {
       const opdText = a.opdTargets.map((o) => o.opdName).join(' ');
-      const ketua = a.team.find((m) => m.role.includes('Ketua'))?.name || '';
+      const teamText = a.team.map((m) => `${m.name} ${m.role}`).join(' ');
       const matchQ =
         !q ||
-        `${a.nomorRegister} ${a.namaPenugasan} ${a.uraianPenugasan} ${opdText} ${ketua} ${
+        `${a.nomorRegister} ${a.namaPenugasan} ${a.jenisPenugasan} ${a.irban} ${a.uraianPenugasan} ${opdText} ${teamText} ${
           a.nomorSp || ''
         }`
           .toLowerCase()
           .includes(q);
       const matchStatus =
         !statusFilter ||
-        (statusFilter === '__PERSETUJUAN__'
+        (statusFilter === '__SP_DEADLINE__'
+          ? getSpDeadlineInfo(a) !== null
+          : statusFilter === '__PERSETUJUAN__'
           ? a.status === 'Menunggu Persetujuan' || a.status === 'Menunggu Persetujuan Irban'
           : statusFilter === '__VERIFIKASI__'
           ? a.status === 'Verifikasi' || a.status === 'Diajukan'
@@ -72,6 +136,16 @@ export const DaftarPenugasanPage: React.FC<DaftarPenugasanPageProps> = ({ onInsp
       return matchQ && matchStatus && matchIrban && matchJenis;
     });
   }, [assignments, query, statusFilter, irbanFilter, jenisFilter]);
+
+  const hasActiveFilters = Boolean(query.trim() || statusFilter || irbanFilter || jenisFilter);
+
+  const handleResetFilters = () => {
+    setQuery('');
+    setStatusFilter('');
+    setIrbanFilter('');
+    setJenisFilter('');
+    setCurrentPage(1);
+  };
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
@@ -100,7 +174,7 @@ export const DaftarPenugasanPage: React.FC<DaftarPenugasanPageProps> = ({ onInsp
                 type="search"
                 value={query}
                 onChange={(e) => resetToPage1(setQuery)(e.target.value)}
-                placeholder="Cari nomor, OPD, uraian..."
+                placeholder="Cari nomor, OPD, jenis, tim Irban..."
                 aria-label="Cari penugasan"
                 className="w-full h-10 pl-9 pr-3.5 rounded border border-outline bg-background text-on-surface placeholder:text-on-surface-variant font-body text-body-sm focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
               />
@@ -127,13 +201,13 @@ export const DaftarPenugasanPage: React.FC<DaftarPenugasanPageProps> = ({ onInsp
             <select
               value={irbanFilter}
               onChange={(e) => resetToPage1(setIrbanFilter)(e.target.value)}
-              aria-label="Filter Penanggung Jawab"
+              aria-label="Filter Tim Irban atau Penanggung Jawab"
               className="h-10 px-3 rounded border border-outline bg-surface text-on-surface font-body text-body-sm focus:border-primary"
             >
-              <option value="">Semua Penanggung Jawab</option>
-              {IRBAN_OPTIONS.map((opt) => (
+              <option value="">Semua Tim Irban / PJ</option>
+              {irbanOptions.map((opt) => (
                 <option key={opt} value={opt}>
-                  {opt}
+                  {opt} ({irbanCounts.get(opt) || 0})
                 </option>
               ))}
             </select>
@@ -141,88 +215,191 @@ export const DaftarPenugasanPage: React.FC<DaftarPenugasanPageProps> = ({ onInsp
             <select
               value={jenisFilter}
               onChange={(e) => resetToPage1(setJenisFilter)(e.target.value)}
-              aria-label="Filter jenis penugasan"
+              aria-label="Filter jenis pemeriksaan"
               className="h-10 px-3 rounded border border-outline bg-surface text-on-surface font-body text-body-sm focus:border-primary"
             >
-              <option value="">Semua Jenis</option>
-              {masterJenisPengawasan.map((j) => (
-                <option key={j.id} value={j.nama}>
-                  {j.nama}
+              <option value="">Semua Jenis Pemeriksaan</option>
+              {jenisOptions.map((nama) => (
+                <option key={nama} value={nama}>
+                  {nama} ({jenisCounts.get(nama) || 0})
                 </option>
               ))}
             </select>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setEditingAssignmentId(null);
-              setActiveRoute('usulan');
-            }}
-            className="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded bg-primary text-on-primary hover:opacity-95 transition-opacity shadow-sm shrink-0 whitespace-nowrap"
-          >
-            <Plus className="w-4 h-4" aria-hidden={true} />
-            <span className="font-label text-label-lg">Buat Usulan Baru</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="inline-flex items-center justify-center gap-1.5 h-10 px-3 rounded border border-outline bg-surface text-on-surface-variant hover:text-on-surface hover:bg-hover-tint font-label text-label-sm whitespace-nowrap"
+              >
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden={true} />
+                <span>Reset Filter</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setEditingAssignmentId(null);
+                setActiveRoute('usulan');
+              }}
+              className="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded bg-primary text-on-primary hover:opacity-95 transition-opacity shadow-sm shrink-0 whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" aria-hidden={true} />
+              <span className="font-label text-label-lg">Buat Usulan Baru</span>
+            </button>
+          </div>
         </div>
 
-        {/* Ringkasan Cepat Status (Interactive filter buttons) */}
-        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-outline">
-          <button
-            type="button"
-            onClick={() => resetToPage1(setStatusFilter)('')}
-            className={`px-3 py-1 rounded-full font-label text-label-sm tabular-nums transition-all ${
-              statusFilter === ''
-                ? 'bg-primary text-on-primary'
-                : 'bg-primary-container text-on-primary-container hover:opacity-85'
-            }`}
-          >
-            Semua: {summaryCounts.total}
-          </button>
-          <button
-            type="button"
-            onClick={() => resetToPage1(setStatusFilter)('__VERIFIKASI__')}
-            className={`px-3 py-1 rounded-full font-label text-label-sm tabular-nums transition-all ${
-              statusFilter === '__VERIFIKASI__'
-                ? 'bg-accent-purple text-on-accent-purple'
-                : 'bg-accent-purple-container text-on-accent-purple-container hover:opacity-85'
-            }`}
-          >
-            Verifikasi: {summaryCounts.verifikasi}
-          </button>
-          <button
-            type="button"
-            onClick={() => resetToPage1(setStatusFilter)('__PERSETUJUAN__')}
-            className={`px-3 py-1 rounded-full font-label text-label-sm tabular-nums transition-all ${
-              statusFilter === '__PERSETUJUAN__'
-                ? 'bg-warning text-on-warning'
-                : 'bg-warning-container text-on-warning-container hover:opacity-85'
-            }`}
-          >
-            Persetujuan: {summaryCounts.persetujuan}
-          </button>
-          <button
-            type="button"
-            onClick={() => resetToPage1(setStatusFilter)('Dikembalikan')}
-            className={`px-3 py-1 rounded-full font-label text-label-sm tabular-nums transition-all ${
-              statusFilter === 'Dikembalikan'
-                ? 'bg-danger text-on-danger'
-                : 'bg-danger-container text-on-danger-container hover:opacity-85'
-            }`}
-          >
-            Dikembalikan: {summaryCounts.dikembalikan}
-          </button>
-          <button
-            type="button"
-            onClick={() => resetToPage1(setStatusFilter)('Selesai')}
-            className={`px-3 py-1 rounded-full font-label text-label-sm tabular-nums transition-all ${
-              statusFilter === 'Selesai'
-                ? 'bg-success text-on-success'
-                : 'bg-success-container text-on-success-container hover:opacity-85'
-            }`}
-          >
-            Selesai: {summaryCounts.selesai}
-          </button>
+        {/* Ringkasan Cepat Status & Filter Tim Irban / Jenis Pemeriksaan */}
+        <div className="flex flex-col gap-2.5 pt-2 border-t border-outline">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-label text-label-sm text-on-surface-variant mr-1">Status:</span>
+            <button
+              type="button"
+              onClick={() => resetToPage1(setStatusFilter)('')}
+              className={`px-3 py-1 rounded font-label text-label-sm tabular-nums transition-all ${
+                statusFilter === ''
+                  ? 'bg-primary text-on-primary'
+                  : 'bg-primary-container text-on-primary-container hover:opacity-85'
+              }`}
+            >
+              Semua: {summaryCounts.total}
+            </button>
+            <button
+              type="button"
+              onClick={() => resetToPage1(setStatusFilter)('__VERIFIKASI__')}
+              className={`px-3 py-1 rounded font-label text-label-sm tabular-nums transition-all ${
+                statusFilter === '__VERIFIKASI__'
+                  ? 'bg-accent-purple text-on-accent-purple'
+                  : 'bg-accent-purple-container text-on-accent-purple-container hover:opacity-85'
+              }`}
+            >
+              Verifikasi: {summaryCounts.verifikasi}
+            </button>
+            <button
+              type="button"
+              onClick={() => resetToPage1(setStatusFilter)('__PERSETUJUAN__')}
+              className={`px-3 py-1 rounded font-label text-label-sm tabular-nums transition-all ${
+                statusFilter === '__PERSETUJUAN__'
+                  ? 'bg-warning text-on-warning'
+                  : 'bg-warning-container text-on-warning-container hover:opacity-85'
+              }`}
+            >
+              Persetujuan: {summaryCounts.persetujuan}
+            </button>
+            <button
+              type="button"
+              onClick={() => resetToPage1(setStatusFilter)('Dikembalikan')}
+              className={`px-3 py-1 rounded font-label text-label-sm tabular-nums transition-all ${
+                statusFilter === 'Dikembalikan'
+                  ? 'bg-danger text-on-danger'
+                  : 'bg-danger-container text-on-danger-container hover:opacity-85'
+              }`}
+            >
+              Dikembalikan: {summaryCounts.dikembalikan}
+            </button>
+            <button
+              type="button"
+              onClick={() => resetToPage1(setStatusFilter)('Selesai')}
+              className={`px-3 py-1 rounded font-label text-label-sm tabular-nums transition-all ${
+                statusFilter === 'Selesai'
+                  ? 'bg-success text-on-success'
+                  : 'bg-success-container text-on-success-container hover:opacity-85'
+              }`}
+            >
+              Selesai: {summaryCounts.selesai}
+            </button>
+            {summaryCounts.expiringSp > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  resetToPage1(setStatusFilter)(
+                    statusFilter === '__SP_DEADLINE__' ? '' : '__SP_DEADLINE__'
+                  )
+                }
+                className={`inline-flex items-center gap-1 px-3 py-1 rounded font-label text-label-sm tabular-nums transition-all ${
+                  statusFilter === '__SP_DEADLINE__'
+                    ? 'bg-danger text-on-danger'
+                    : 'bg-danger-container text-on-danger-container hover:opacity-85'
+                }`}
+              >
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden={true} />
+                <span>SP Mendekati Berakhir: {summaryCounts.expiringSp}</span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-label text-label-sm text-on-surface-variant mr-1">
+              Tim Irban / PJ:
+            </span>
+            <button
+              type="button"
+              onClick={() => resetToPage1(setIrbanFilter)('')}
+              className={`px-2.5 py-1 rounded border font-label text-label-sm tabular-nums transition-colors ${
+                irbanFilter === ''
+                  ? 'bg-navy-header border-navy-header text-on-navy-header'
+                  : 'bg-background border-outline text-on-surface hover:bg-hover-tint'
+              }`}
+            >
+              Semua
+            </button>
+            {irbanOptions.map((opt) => {
+              const count = irbanCounts.get(opt) || 0;
+              const active = irbanFilter === opt;
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => resetToPage1(setIrbanFilter)(active ? '' : opt)}
+                  className={`px-2.5 py-1 rounded border font-label text-label-sm tabular-nums transition-colors ${
+                    active
+                      ? 'bg-primary border-primary text-on-primary'
+                      : 'bg-background border-outline text-on-surface hover:bg-hover-tint'
+                  }`}
+                >
+                  {opt} ({count})
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-label text-label-sm text-on-surface-variant mr-1">
+              Jenis Pemeriksaan:
+            </span>
+            <button
+              type="button"
+              onClick={() => resetToPage1(setJenisFilter)('')}
+              className={`px-2.5 py-1 rounded border font-label text-label-sm tabular-nums transition-colors ${
+                jenisFilter === ''
+                  ? 'bg-navy-header border-navy-header text-on-navy-header'
+                  : 'bg-background border-outline text-on-surface hover:bg-hover-tint'
+              }`}
+            >
+              Semua
+            </button>
+            {jenisOptions.map((nama) => {
+              const count = jenisCounts.get(nama) || 0;
+              const active = jenisFilter === nama;
+              return (
+                <button
+                  key={nama}
+                  type="button"
+                  onClick={() => resetToPage1(setJenisFilter)(active ? '' : nama)}
+                  className={`px-2.5 py-1 rounded border font-label text-label-sm tabular-nums transition-colors ${
+                    active
+                      ? 'bg-primary border-primary text-on-primary'
+                      : 'bg-background border-outline text-on-surface hover:bg-hover-tint'
+                  }`}
+                >
+                  {nama} ({count})
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 
@@ -311,7 +488,13 @@ export const DaftarPenugasanPage: React.FC<DaftarPenugasanPageProps> = ({ onInsp
                         {ketua}
                       </td>
                       <td className="px-4 py-3.5 font-body text-body-sm text-on-surface-variant tabular-nums whitespace-nowrap">
-                        {formatPeriodId(row.tanggalMulai, row.tanggalSelesai)}
+                        <div className="flex flex-col items-start gap-1">
+                          <span>{formatPeriodId(row.tanggalMulai, row.tanggalSelesai)}</span>
+                          {(() => {
+                            const info = getSpDeadlineInfo(row);
+                            return info ? <SpDeadlineBadge info={info} /> : null;
+                          })()}
+                        </div>
                       </td>
                       <td className="px-4 py-3.5">
                         <StatusBadge status={row.status} compact />

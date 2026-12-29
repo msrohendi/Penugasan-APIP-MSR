@@ -206,6 +206,7 @@ export const DocumentTemplatePanel: React.FC = () => {
               <p className="font-body text-body-sm text-on-surface-variant">
                 Kelola ke-8 format dokumen resmi yang terhubung langsung ke halaman Generator
                 Dokumen (judul header, kalimat pembuka, catatan penutup, versi, dan file acuan).
+                Seluruh perubahan dan file acuan ikut tersinkron otomatis lintas perangkat.
               </p>
             </div>
           </div>

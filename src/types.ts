@@ -341,12 +341,14 @@ export interface MasterPenanggungJawab {
 
 export type JabatanKelompok =
   | 'Struktural'
+  | 'Jabatan Fungsional'
   | 'Fungsional Auditor'
   | 'Fungsional PPUPD'
   | 'Pelaksana';
 
 export const JABATAN_KELOMPOK_OPTIONS: JabatanKelompok[] = [
   'Struktural',
+  'Jabatan Fungsional',
   'Fungsional Auditor',
   'Fungsional PPUPD',
   'Pelaksana',

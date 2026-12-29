@@ -61,6 +61,14 @@ export function inferJabatanKelompok(nama: string): JabatanKelompok {
   }
   if (/\bauditor\b/.test(lower)) return 'Fungsional Auditor';
   if (/\bppupd\b|pengawas\s+penyelenggaraan/.test(lower)) return 'Fungsional PPUPD';
+  if (
+    /\b(jabatan fungsional|fungsional|perencana|analis kebijakan|analis sdm|analis kepegawaian|analis hukum|analis keuangan|pranata komputer|pranata humas|pranata keuangan|arsiparis|pustakawan|statistisi|asesor|assessor|penyuluh|pengelola pengadaan|penilai|penerjemah|mediator|sandiman|manggala|widyaiswara)\b/.test(
+      lower
+    ) ||
+    /\b(ahli utama|ahli madya|ahli muda|ahli pertama|penyelia|mahir|terampil|pemula)\b/.test(lower)
+  ) {
+    return 'Jabatan Fungsional';
+  }
   return 'Pelaksana';
 }
 
@@ -131,9 +139,24 @@ export function syncJabatanFromPegawai(
   jabatanList: MasterJabatan[],
   pegawaiList: MasterPegawai[]
 ): { next: MasterJabatan[]; addedCount: number } {
-  const existingKeys = new Set(jabatanList.map((j) => normalizeKey(j.nama)));
+  let upgradedCount = 0;
+  const upgradedList = jabatanList.map((item) => {
+    if (
+      item.deskripsi === 'Ditambahkan otomatis dari Data Pegawai APIP.' &&
+      item.kelompok === 'Pelaksana'
+    ) {
+      const inferred = inferJabatanKelompok(item.nama);
+      if (inferred !== item.kelompok) {
+        upgradedCount += 1;
+        return { ...item, kelompok: inferred };
+      }
+    }
+    return item;
+  });
+
+  const existingKeys = new Set(upgradedList.map((j) => normalizeKey(j.nama)));
   let maxNum = 0;
-  jabatanList.forEach((item) => {
+  upgradedList.forEach((item) => {
     const m = item.kode.match(/^JB-(\d+)$/i);
     if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
   });
@@ -159,13 +182,13 @@ export function syncJabatanFromPegawai(
     });
   });
 
-  if (additions.length === 0) {
+  if (additions.length === 0 && upgradedCount === 0) {
     return { next: jabatanList, addedCount: 0 };
   }
 
   return {
-    next: [...jabatanList, ...additions],
-    addedCount: additions.length,
+    next: [...upgradedList, ...additions],
+    addedCount: additions.length + upgradedCount,
   };
 }
 
