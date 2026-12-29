@@ -2,7 +2,9 @@ import React, { useMemo, useState } from 'react';
 import {
   Check,
   Pencil,
+  RefreshCw,
   RotateCcw,
+  Search,
   ShieldCheck,
   Trash2,
   UserCheck,
@@ -14,17 +16,23 @@ import { useApipStore } from '../../store/useApipStore';
 import {
   IRBAN_OPTIONS,
   IrbanCode,
+  MasterPegawai,
   PERMISSION_DEFINITIONS,
   PermissionKey,
   USER_ROLE_OPTIONS,
   UserProfile,
   UserRole,
 } from '../../types';
+import {
+  findPegawaiForUser,
+  inferRoleFromJabatan,
+} from '../../utils/userProfilesSync';
 
 export const RoleAccessPanel: React.FC = () => {
   const {
     activeUser,
     userProfiles,
+    masterPegawai,
     rolePermissions,
     hasPermission,
     switchUser,
@@ -33,6 +41,8 @@ export const RoleAccessPanel: React.FC = () => {
     addUserProfile,
     updateUserProfile,
     deleteUserProfile,
+    syncUsersWithPegawai,
+    setActiveRoute,
   } = useApipStore();
 
   const isAdmin = activeUser.role === 'Admin';
@@ -41,14 +51,59 @@ export const RoleAccessPanel: React.FC = () => {
     () => userProfiles.find((u) => u.role === 'Admin'),
     [userProfiles]
   );
+  const adminCount = useMemo(
+    () => userProfiles.filter((u) => u.role === 'Admin').length,
+    [userProfiles]
+  );
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState<UserRole | 'ALL'>('ALL');
+  const [irbanFilter, setIrbanFilter] = useState<IrbanCode | 'ALL'>('ALL');
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
+  const [selectedPegawaiId, setSelectedPegawaiId] = useState<string>('');
   const [name, setName] = useState('');
   const [nip, setNip] = useState('');
   const [role, setRole] = useState<UserRole>('Ketua Tim');
   const [irban, setIrban] = useState<IrbanCode>('Irban II');
   const [formError, setFormError] = useState<string | null>(null);
+
+  const userRows = useMemo(() => {
+    return userProfiles.map((user) => ({
+      user,
+      pegawai: findPegawaiForUser(user, masterPegawai),
+    }));
+  }, [masterPegawai, userProfiles]);
+
+  const filteredRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return userRows.filter(({ user, pegawai }) => {
+      if (roleFilter !== 'ALL' && user.role !== roleFilter) return false;
+      if (irbanFilter !== 'ALL' && user.irban !== irbanFilter) return false;
+      if (!q) return true;
+      return (
+        user.name.toLowerCase().includes(q) ||
+        user.nip.toLowerCase().includes(q) ||
+        user.roleLabel.toLowerCase().includes(q) ||
+        (pegawai?.jabatan || '').toLowerCase().includes(q) ||
+        (user.irban || '').toLowerCase().includes(q)
+      );
+    });
+  }, [irbanFilter, roleFilter, searchQuery, userRows]);
+
+  const editingLinkedPegawai: MasterPegawai | undefined = useMemo(
+    () => (editingUser ? findPegawaiForUser(editingUser, masterPegawai) : undefined),
+    [editingUser, masterPegawai]
+  );
+
+  const selectablePegawai = useMemo(() => {
+    const sorted = [...masterPegawai].sort((a, b) => {
+      if (a.aktif !== b.aktif) return a.aktif ? -1 : 1;
+      return a.nama.localeCompare(b.nama, 'id', { sensitivity: 'base' });
+    });
+    return sorted;
+  }, [masterPegawai]);
 
   const permissionGroups = useMemo(() => {
     const groups: ('Penugasan' | 'Persetujuan' | 'Dokumen & Monitoring' | 'Administrasi')[] = [
@@ -63,51 +118,95 @@ export const RoleAccessPanel: React.FC = () => {
     }));
   }, []);
 
+  const handlePickPegawai = (pegawaiId: string) => {
+    setSelectedPegawaiId(pegawaiId);
+    const peg = masterPegawai.find((p) => p.id === pegawaiId);
+    if (!peg) {
+      setName('');
+      setNip('');
+      return;
+    }
+    setName(peg.nama);
+    setNip(peg.nip);
+    setIrban(peg.irban);
+    setRole(inferRoleFromJabatan(peg.jabatan));
+    setFormError(null);
+  };
+
   const openAddModal = () => {
     setEditingUser(null);
-    setName('');
-    setNip('');
-    setRole('Ketua Tim');
-    setIrban('Irban II');
+    const firstUnlinked = selectablePegawai.find(
+      (p) => p.aktif && !userProfiles.some((u) => findPegawaiForUser(u, [p]))
+    );
+    const initialPeg = firstUnlinked || selectablePegawai[0];
+    setSelectedPegawaiId(initialPeg?.id || '');
+    setName(initialPeg?.nama || '');
+    setNip(initialPeg?.nip || '');
+    setRole(initialPeg ? inferRoleFromJabatan(initialPeg.jabatan) : 'Ketua Tim');
+    setIrban(initialPeg?.irban || 'Irban II');
     setFormError(null);
     setModalOpen(true);
   };
 
   const openEditModal = (u: UserProfile) => {
     setEditingUser(u);
-    setName(u.name);
-    setNip(u.nip);
+    const linked = findPegawaiForUser(u, masterPegawai);
+    setSelectedPegawaiId(linked?.id || '');
+    setName(linked ? linked.nama : u.name);
+    setNip(linked ? linked.nip : u.nip);
     setRole(u.role);
-    setIrban(u.irban || 'Irban II');
+    setIrban(linked ? linked.irban : u.irban || 'Irban II');
     setFormError(null);
     setModalOpen(true);
   };
 
   const handleSaveUser = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) {
+    const chosenPegawai = selectedPegawaiId
+      ? masterPegawai.find((p) => p.id === selectedPegawaiId)
+      : undefined;
+    const finalName = chosenPegawai ? chosenPegawai.nama.trim() : name.trim();
+    const finalNip = chosenPegawai ? chosenPegawai.nip.trim() : nip.trim();
+
+    if (!editingUser && !chosenPegawai && masterPegawai.length > 0) {
+      setFormError('Pilih salah satu pegawai dari Data Pegawai APIP terlebih dahulu.');
+      return;
+    }
+    if (!finalName) {
       setFormError('Nama lengkap pengguna wajib diisi.');
       return;
     }
-    if (!nip.trim()) {
+    if (!finalNip) {
       setFormError('NIP pengguna wajib diisi.');
       return;
     }
     const irbanless = role === 'Admin' || role === 'Inspektur';
     if (editingUser) {
       updateUserProfile(editingUser.id, {
-        name: name.trim(),
-        nip: nip.trim(),
+        name: finalName,
+        nip: finalNip,
         role,
         irban: irbanless ? undefined : irban,
       });
     } else {
-      addUserProfile({
-        name: name.trim(),
-        nip: nip.trim(),
-        role,
-        irban: irbanless ? undefined : irban,
-      });
+      const existingForPegawai = chosenPegawai
+        ? userProfiles.find((u) => findPegawaiForUser(u, [chosenPegawai]))
+        : undefined;
+      if (existingForPegawai) {
+        updateUserProfile(existingForPegawai.id, {
+          name: finalName,
+          nip: finalNip,
+          role,
+          irban: irbanless ? undefined : irban,
+        });
+      } else {
+        addUserProfile({
+          name: finalName,
+          nip: finalNip,
+          role,
+          irban: irbanless ? undefined : irban,
+        });
+      }
     }
     setModalOpen(false);
   };
@@ -324,111 +423,270 @@ export const RoleAccessPanel: React.FC = () => {
                 Daftar Pengguna &amp; Penugasan Role ({userProfiles.length})
               </h3>
               <p className="font-body text-body-sm text-on-surface-variant">
-                Tambahkan atau ubah peran pengguna serta Penanggung Jawab. Perubahan langsung tercatat di Audit Log.
+                Data pengguna diambil otomatis dari{' '}
+                <button
+                  type="button"
+                  onClick={() => setActiveRoute('master')}
+                  className="text-primary underline underline-offset-2 hover:opacity-80 font-medium"
+                >
+                  Data Pegawai APIP (Master Data)
+                </button>
+                . Atur role setiap pegawai di sini; perubahan tercatat di Audit Log.
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            disabled={!canManage}
-            onClick={openAddModal}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-primary text-on-primary font-label text-label-sm hover:opacity-95 disabled:opacity-40"
-          >
-            <UserPlus className="w-4 h-4" />
-            <span>Tambah Pengguna</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={!canManage}
+              onClick={syncUsersWithPegawai}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded border border-outline bg-surface text-on-surface font-label text-label-sm hover:bg-hover-tint disabled:opacity-40"
+            >
+              <RefreshCw className="w-4 h-4 text-primary" />
+              <span>Sinkronkan Pegawai APIP</span>
+            </button>
+            <button
+              type="button"
+              disabled={!canManage}
+              onClick={openAddModal}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-primary text-on-primary font-label text-label-sm hover:opacity-95 disabled:opacity-40"
+            >
+              <UserPlus className="w-4 h-4" />
+              <span>Atur Pengguna</span>
+            </button>
+          </div>
         </header>
 
+        {/* Filter & Pencarian */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative flex-1 min-w-[220px]">
+            <Search className="w-4 h-4 text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari nama, NIP, jabatan, atau wilayah..."
+              className="w-full h-9 pl-9 pr-3 rounded border border-outline bg-background font-body text-body-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30"
+            />
+          </div>
+          <select
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value as UserRole | 'ALL')}
+            aria-label="Filter berdasarkan role"
+            className="h-9 px-3 rounded border border-outline bg-background font-body text-body-sm text-on-surface"
+          >
+            <option value="ALL">Semua Role</option>
+            {USER_ROLE_OPTIONS.map((opt) => (
+              <option key={opt.role} value={opt.role}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <select
+            value={irbanFilter}
+            onChange={(e) => setIrbanFilter(e.target.value as IrbanCode | 'ALL')}
+            aria-label="Filter berdasarkan Penanggung Jawab"
+            className="h-9 px-3 rounded border border-outline bg-background font-body text-body-sm text-on-surface"
+          >
+            <option value="ALL">Semua Penanggung Jawab</option>
+            {IRBAN_OPTIONS.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+          </select>
+          {(searchQuery || roleFilter !== 'ALL' || irbanFilter !== 'ALL') && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setRoleFilter('ALL');
+                setIrbanFilter('ALL');
+              }}
+              className="h-9 px-3 rounded border border-outline bg-surface text-on-surface-variant font-label text-label-sm hover:bg-hover-tint"
+            >
+              Reset Filter
+            </button>
+          )}
+        </div>
+
         <div className="overflow-x-auto rounded-md border border-outline">
-          <table className="w-full text-left border-collapse min-w-[740px]">
+          <table className="w-full text-left border-collapse min-w-[860px]">
             <thead className="bg-navy-header text-on-navy-header">
               <tr>
-                <th className="px-4 py-3 font-label text-label-sm uppercase">Pengguna</th>
+                <th className="px-4 py-3 font-label text-label-sm uppercase">Pegawai / Pengguna</th>
                 <th className="px-4 py-3 font-label text-label-sm uppercase">NIP</th>
+                <th className="px-4 py-3 font-label text-label-sm uppercase">Jabatan</th>
                 <th className="px-4 py-3 font-label text-label-sm uppercase">Role</th>
                 <th className="px-4 py-3 font-label text-label-sm uppercase">Penanggung Jawab</th>
                 <th className="px-4 py-3 font-label text-label-sm uppercase text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-outline bg-surface">
-              {userProfiles.map((u) => {
-                const meta = USER_ROLE_OPTIONS.find((r) => r.role === u.role);
-                const isSelf = u.id === activeUser.id;
-                return (
-                  <tr key={u.id} className="hover:bg-hover-tint">
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2.5">
-                        <div
-                          className={`w-8 h-8 rounded-full flex items-center justify-center font-label text-label-sm shrink-0 ${u.avatarColor}`}
-                        >
-                          {u.initials}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="font-label text-label-lg text-on-surface flex items-center gap-2">
-                            <span className="truncate">{u.name}</span>
-                            {isSelf && (
-                              <span className="px-1.5 py-0.5 rounded bg-primary-container text-on-primary-container text-[10px]">
-                                Login
-                              </span>
-                            )}
+              {filteredRows.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="px-4 py-8 text-center font-body text-body-sm text-on-surface-variant"
+                  >
+                    Tidak ada data pengguna yang cocok dengan filter pencarian.
+                  </td>
+                </tr>
+              ) : (
+                filteredRows.map(({ user: u, pegawai }) => {
+                  const meta = USER_ROLE_OPTIONS.find((r) => r.role === u.role);
+                  const isSelf = u.id === activeUser.id;
+                  const isSoleAdmin = u.role === 'Admin' && adminCount <= 1;
+                  return (
+                    <tr key={u.id} className="hover:bg-hover-tint">
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2.5">
+                          <div
+                            className={`w-8 h-8 rounded-full flex items-center justify-center font-label text-label-sm shrink-0 ${u.avatarColor}`}
+                          >
+                            {u.initials}
                           </div>
-                          <div className="font-body text-[12px] text-on-surface-variant">
-                            {u.roleLabel}
+                          <div className="min-w-0">
+                            <div className="font-label text-label-lg text-on-surface flex items-center gap-1.5 flex-wrap">
+                              <span className="truncate">{u.name}</span>
+                              {isSelf && (
+                                <span className="px-1.5 py-0.5 rounded bg-primary-container text-on-primary-container text-[10px]">
+                                  Login
+                                </span>
+                              )}
+                              {pegawai && !pegawai.aktif && (
+                                <span className="px-1.5 py-0.5 rounded bg-warning-container text-on-warning-container text-[10px]">
+                                  Nonaktif
+                                </span>
+                              )}
+                              {!pegawai && u.role === 'Admin' && (
+                                <span className="px-1.5 py-0.5 rounded bg-background border border-outline text-on-surface-variant text-[10px]">
+                                  Akun Sistem
+                                </span>
+                              )}
+                            </div>
+                            <div className="font-body text-[12px] text-on-surface-variant">
+                              {u.roleLabel}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-mono-sm text-on-surface-variant tabular-nums">
-                      {u.nip}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex px-2 py-0.5 rounded font-label text-label-sm whitespace-nowrap ${
-                          meta?.badgeClass || 'bg-background text-on-surface'
-                        }`}
-                      >
-                        {u.role === 'Pengendali Teknis' ? 'Pengendali Teknis (Supervisor)' : u.role}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-sm text-on-surface">
-                      {u.irban || 'Seluruh Wilayah'}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {!isSelf && (
+                      </td>
+                      <td className="px-4 py-3 font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap">
+                        {u.nip}
+                      </td>
+                      <td className="px-4 py-3 font-body text-body-sm text-on-surface">
+                        {pegawai ? pegawai.jabatan : 'Administrator Sistem'}
+                      </td>
+                      <td className="px-4 py-3">
+                        {canManage ? (
+                          <select
+                            value={u.role}
+                            disabled={isSoleAdmin}
+                            aria-label={`Ubah role untuk ${u.name}`}
+                            title={
+                              isSoleAdmin
+                                ? 'Minimal harus ada satu akun Admin'
+                                : `Ubah role ${u.name}`
+                            }
+                            onChange={(e) => {
+                              const nextRole = e.target.value as UserRole;
+                              const irbanless = nextRole === 'Admin' || nextRole === 'Inspektur';
+                              updateUserProfile(u.id, {
+                                role: nextRole,
+                                irban: irbanless ? undefined : pegawai?.irban || u.irban || 'Irban II',
+                              });
+                            }}
+                            className={`h-8 px-2 rounded border border-outline font-label text-label-sm disabled:opacity-60 disabled:cursor-not-allowed ${
+                              meta?.badgeClass || 'bg-background text-on-surface'
+                            }`}
+                          >
+                            {USER_ROLE_OPTIONS.map((opt) => (
+                              <option
+                                key={opt.role}
+                                value={opt.role}
+                                className="bg-surface text-on-surface"
+                              >
+                                {opt.role === 'Pengendali Teknis'
+                                  ? 'Pengendali Teknis (Supervisor)'
+                                  : opt.role}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span
+                            className={`inline-flex px-2 py-0.5 rounded font-label text-label-sm whitespace-nowrap ${
+                              meta?.badgeClass || 'bg-background text-on-surface'
+                            }`}
+                          >
+                            {u.role === 'Pengendali Teknis'
+                              ? 'Pengendali Teknis (Supervisor)'
+                              : u.role}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 font-body text-body-sm text-on-surface whitespace-nowrap">
+                        {u.irban || 'Seluruh Wilayah'}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {!isSelf && (
+                            <button
+                              type="button"
+                              onClick={() => switchUser(u.id)}
+                              className="px-2.5 py-1.5 rounded border border-outline bg-surface text-primary hover:bg-primary-container/40 font-label text-[11px] whitespace-nowrap"
+                            >
+                              Gunakan Akun
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => switchUser(u.id)}
-                            className="px-2.5 py-1.5 rounded border border-outline bg-surface text-primary hover:bg-primary-container/40 font-label text-[11px] whitespace-nowrap"
+                            disabled={!canManage}
+                            onClick={() => openEditModal(u)}
+                            aria-label={`Edit ${u.name}`}
+                            className="inline-flex items-center justify-center w-8 h-8 rounded border border-outline text-primary hover:bg-primary-container/40 disabled:opacity-40"
                           >
-                            Gunakan Akun
+                            <Pencil className="w-3.5 h-3.5" />
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={!canManage}
-                          onClick={() => openEditModal(u)}
-                          aria-label={`Edit ${u.name}`}
-                          className="inline-flex items-center justify-center w-8 h-8 rounded border border-outline text-primary hover:bg-primary-container/40 disabled:opacity-40"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={!canManage || isSelf || userProfiles.length <= 1}
-                          onClick={() => deleteUserProfile(u.id)}
-                          aria-label={`Hapus ${u.name}`}
-                          className="inline-flex items-center justify-center w-8 h-8 rounded border border-outline text-on-danger-container hover:bg-danger-container disabled:opacity-40"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
+                          <button
+                            type="button"
+                            disabled={
+                              !canManage ||
+                              isSelf ||
+                              isSoleAdmin ||
+                              Boolean(pegawai) ||
+                              userProfiles.length <= 1
+                            }
+                            title={
+                              pegawai
+                                ? 'Data pegawai berasal dari Master Data → Data Pegawai APIP'
+                                : isSelf
+                                ? 'Tidak dapat menghapus pengguna yang sedang login'
+                                : isSoleAdmin
+                                ? 'Minimal harus ada satu akun Admin'
+                                : `Hapus ${u.name}`
+                            }
+                            onClick={() => deleteUserProfile(u.id)}
+                            aria-label={`Hapus ${u.name}`}
+                            className="inline-flex items-center justify-center w-8 h-8 rounded border border-outline text-on-danger-container hover:bg-danger-container disabled:opacity-40"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] font-body text-on-surface-variant">
+          <span>
+            Menampilkan <strong className="text-on-surface">{filteredRows.length}</strong> dari{' '}
+            <strong className="text-on-surface">{userProfiles.length}</strong> pengguna (sumber:{' '}
+            <strong className="text-on-surface">{masterPegawai.length}</strong> Data Pegawai APIP).
+          </span>
+          <span>Ubah nama, NIP, jabatan, atau status aktif di halaman Master Data.</span>
         </div>
       </section>
 
@@ -447,7 +705,7 @@ export const RoleAccessPanel: React.FC = () => {
           >
             <div className="px-5 py-4 border-b border-outline flex items-center justify-between">
               <h3 className="font-headline text-headline-sm text-on-surface">
-                {editingUser ? 'Edit Pengguna & Role' : 'Tambah Pengguna Baru'}
+                {editingUser ? 'Edit Role Pengguna' : 'Atur Pengguna dari Pegawai APIP'}
               </h3>
               <button
                 type="button"
@@ -465,34 +723,81 @@ export const RoleAccessPanel: React.FC = () => {
                   {formError}
                 </div>
               )}
-              <label className="flex flex-col gap-1">
-                <span className="font-label text-label-sm text-on-surface-variant">
-                  Nama Lengkap
-                </span>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Contoh: Budi Santoso, S.E."
-                  className="h-10 px-3 rounded border border-outline bg-surface font-body text-body-sm"
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-label text-label-sm text-on-surface-variant">NIP</span>
-                <input
-                  type="text"
-                  value={nip}
-                  onChange={(e) => setNip(e.target.value)}
-                  placeholder="18 digit NIP"
-                  className="h-10 px-3 rounded border border-outline bg-surface font-mono text-mono-sm"
-                />
-              </label>
+
+              {!editingUser && (
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm text-on-surface-variant">
+                    Pilih dari Data Pegawai APIP
+                  </span>
+                  <select
+                    value={selectedPegawaiId}
+                    onChange={(e) => handlePickPegawai(e.target.value)}
+                    className="h-10 px-3 rounded border border-outline bg-surface font-body text-body-sm"
+                  >
+                    {selectablePegawai.length === 0 ? (
+                      <option value="">Belum ada Data Pegawai APIP</option>
+                    ) : (
+                      selectablePegawai.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.nama} — {p.jabatan} ({p.irban}){p.aktif ? '' : ' [Nonaktif]'}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </label>
+              )}
+
+              {editingUser && editingLinkedPegawai ? (
+                <div className="rounded-md border border-outline bg-background p-3 flex flex-col gap-1">
+                  <span className="font-label text-[11px] uppercase tracking-wider text-on-surface-variant">
+                    Tersinkron dari Data Pegawai APIP
+                  </span>
+                  <div className="font-label text-label-lg text-on-surface">
+                    {editingLinkedPegawai.nama}
+                  </div>
+                  <div className="font-mono text-mono-sm text-on-surface-variant">
+                    NIP: {editingLinkedPegawai.nip}
+                  </div>
+                  <div className="font-body text-body-sm text-on-surface-variant">
+                    {editingLinkedPegawai.jabatan} • {editingLinkedPegawai.irban}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label text-label-sm text-on-surface-variant">
+                      Nama Lengkap
+                    </span>
+                    <input
+                      type="text"
+                      value={name}
+                      readOnly={!editingUser && Boolean(selectedPegawaiId)}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Pilih pegawai APIP di atas"
+                      className="h-10 px-3 rounded border border-outline bg-surface font-body text-body-sm read-only:bg-background read-only:text-on-surface-variant"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label text-label-sm text-on-surface-variant">NIP</span>
+                    <input
+                      type="text"
+                      value={nip}
+                      readOnly={!editingUser && Boolean(selectedPegawaiId)}
+                      onChange={(e) => setNip(e.target.value)}
+                      placeholder="Terisi otomatis dari Data Pegawai APIP"
+                      className="h-10 px-3 rounded border border-outline bg-surface font-mono text-mono-sm read-only:bg-background read-only:text-on-surface-variant"
+                    />
+                  </label>
+                </>
+              )}
+
               <label className="flex flex-col gap-1">
                 <span className="font-label text-label-sm text-on-surface-variant">Role</span>
                 <select
                   value={role}
+                  disabled={editingUser?.role === 'Admin' && adminCount <= 1}
                   onChange={(e) => setRole(e.target.value as UserRole)}
-                  className="h-10 px-3 rounded border border-outline bg-surface font-body text-body-sm"
+                  className="h-10 px-3 rounded border border-outline bg-surface font-body text-body-sm disabled:opacity-60"
                 >
                   {USER_ROLE_OPTIONS.map((opt) => (
                     <option key={opt.role} value={opt.role}>
@@ -508,8 +813,9 @@ export const RoleAccessPanel: React.FC = () => {
                   </span>
                   <select
                     value={irban}
+                    disabled={Boolean(editingLinkedPegawai || (!editingUser && selectedPegawaiId))}
                     onChange={(e) => setIrban(e.target.value as IrbanCode)}
-                    className="h-10 px-3 rounded border border-outline bg-surface font-body text-body-sm"
+                    className="h-10 px-3 rounded border border-outline bg-surface font-body text-body-sm disabled:bg-background disabled:text-on-surface-variant"
                   >
                     {IRBAN_OPTIONS.map((opt) => (
                       <option key={opt} value={opt}>
@@ -517,6 +823,11 @@ export const RoleAccessPanel: React.FC = () => {
                       </option>
                     ))}
                   </select>
+                  {(editingLinkedPegawai || (!editingUser && selectedPegawaiId)) && (
+                    <span className="font-body text-[11px] text-on-surface-variant">
+                      Mengikuti wilayah kerja pegawai di Master Data → Data Pegawai APIP.
+                    </span>
+                  )}
                 </label>
               )}
             </div>

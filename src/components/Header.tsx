@@ -6,6 +6,7 @@ import {
   Check,
   ChevronRight,
   Clock,
+  LogOut,
   Menu,
   Moon,
   Sun,
@@ -52,6 +53,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu, onInspect }) =
     activeUser,
     userProfiles,
     switchUser,
+    logoutToLanding,
     assignments,
     notifications,
     unreadCount,
@@ -386,7 +388,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu, onInspect }) =
                   Simulasi Peran Pengguna
                 </span>
               </div>
-              <div className="p-1.5 flex flex-col gap-0.5">
+              <div className="p-1.5 flex flex-col gap-0.5 max-h-80 overflow-y-auto">
                 {userProfiles.map((u) => {
                   const selected = u.id === activeUser.id;
                   return (
@@ -418,6 +420,19 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu, onInspect }) =
                     </button>
                   );
                 })}
+              </div>
+              <div className="p-1.5 border-t border-outline bg-background">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileOpen(false);
+                    logoutToLanding();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-left text-on-danger-container hover:bg-danger-container/70 font-label text-label-sm transition-colors"
+                >
+                  <LogOut className="w-4 h-4 shrink-0" aria-hidden={true} />
+                  <span>Keluar ke Halaman Login</span>
+                </button>
               </div>
             </div>
           )}

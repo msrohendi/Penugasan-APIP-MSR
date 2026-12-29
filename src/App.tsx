@@ -15,13 +15,49 @@ import { MonitoringPage } from './pages/MonitoringPage';
 import { ArsipDigitalPage } from './pages/ArsipDigitalPage';
 import { MasterDataPage } from './pages/MasterDataPage';
 import { PengaturanPage } from './pages/PengaturanPage';
+import { LoginLandingPage } from './pages/LoginLandingPage';
 import { AssignmentRecord } from './types';
 
 const WorkspaceShell: React.FC = () => {
-  const { activeRoute, toast, clearToast } = useApipStore();
+  const { activeRoute, toast, clearToast, isAuthenticated } = useApipStore();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [inspected, setInspected] = useState<AssignmentRecord | null>(null);
+
+  if (!isAuthenticated) {
+    return (
+      <>
+        <LoginLandingPage />
+        {toast && (
+          <div
+            role="status"
+            className={`fixed bottom-5 right-5 z-50 max-w-md rounded-lg border px-4 py-3 shadow-lg flex items-center gap-3 ${
+              toast.variant === 'danger'
+                ? 'bg-danger-container border-danger text-on-danger-container'
+                : toast.variant === 'info'
+                ? 'bg-primary-container border-primary text-on-primary-container'
+                : 'bg-success-container border-success text-on-success-container'
+            }`}
+          >
+            {toast.variant === 'info' ? (
+              <Info className="w-5 h-5 shrink-0" aria-hidden={true} />
+            ) : (
+              <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden={true} />
+            )}
+            <span className="font-body text-body-sm flex-1">{toast.message}</span>
+            <button
+              type="button"
+              onClick={clearToast}
+              aria-label="Tutup notifikasi"
+              className="p-0.5 rounded hover:bg-surface/60"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+      </>
+    );
+  }
 
   const renderContent = () => {
     switch (activeRoute) {

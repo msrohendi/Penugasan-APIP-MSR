@@ -83,10 +83,13 @@ export function computeAssetFingerprint(dataUrl?: string): string {
 
 export interface CloudWorkspaceData {
   hasWorkspace: boolean;
+  hasRootDoc: boolean;
   tahunAnggaran?: string;
   activeUserId?: string;
   opdChunkCount: number;
   existingSections: Set<SectionId>;
+  existingOpdChunkIndices: Set<number>;
+  existingAssetChunkIds: Set<string>;
   assets: Map<string, string>;
   assetChunkCounts: Map<string, number>;
   assignments?: AssignmentRecord[];
@@ -159,6 +162,12 @@ export function chunkMasterOpd(items: MasterOpd[]): MasterOpd[][] {
   return chunks.slice(0, MAX_OPD_CHUNKS_QUERY);
 }
 
+function isMissingDocOrPermissionError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code = 'code' in error ? String((error as { code?: unknown }).code) : '';
+  return code === 'not-found' || code === 'permission-denied';
+}
+
 interface RawAssetChunkDoc {
   assetKey: string;
   chunkIndex: number;
@@ -207,14 +216,17 @@ export async function saveAssetChunks(
   assetKey: string,
   dataUrl: string | undefined,
   fileName: string | undefined,
-  previousChunkCount: number
-): Promise<{ nextChunkCount: number; wroteAny: boolean }> {
+  previousChunkCount: number,
+  existingChunkIds?: Set<string>
+): Promise<{ nextChunkCount: number; nextChunkIds: Set<string>; wroteAny: boolean }> {
   let wroteAny = false;
+  const nextChunkIds = new Set<string>();
   const cleanData = typeof dataUrl === 'string' && dataUrl.length > 0 ? dataUrl : '';
 
   if (!cleanData) {
     for (let idx = 0; idx < previousChunkCount; idx++) {
       const chunkId = `${assetKey}__${idx}`;
+      if (existingChunkIds && !existingChunkIds.has(chunkId)) continue;
       const path = `users/${uid}/assetChunks/${chunkId}`;
       try {
         await deleteDoc(doc(db, 'users', uid, 'assetChunks', chunkId));
@@ -223,7 +235,7 @@ export async function saveAssetChunks(
         handleFirestoreError(error, OperationType.DELETE, path);
       }
     }
-    return { nextChunkCount: 0, wroteAny };
+    return { nextChunkCount: 0, nextChunkIds, wroteAny };
   }
 
   const slices: string[] = [];
@@ -240,7 +252,7 @@ export async function saveAssetChunks(
     const chunkId = `${assetKey}__${idx}`;
     const path = `users/${uid}/assetChunks/${chunkId}`;
     const ref = doc(db, 'users', uid, 'assetChunks', chunkId);
-    const existsInCloud = idx < previousChunkCount;
+    const existsInCloud = existingChunkIds ? existingChunkIds.has(chunkId) : idx < previousChunkCount;
 
     const updatePayload: Record<string, unknown> = {
       totalChunks: slices.length,
@@ -249,21 +261,50 @@ export async function saveAssetChunks(
     };
     if (safeFileName) updatePayload.fileName = safeFileName;
 
+    const createPayload: Record<string, unknown> = {
+      ownerId: uid,
+      assetKey,
+      chunkIndex: idx,
+      totalChunks: slices.length,
+      ...(safeFileName ? { fileName: safeFileName } : {}),
+      data: slices[idx],
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+
     try {
       if (existsInCloud) {
-        await updateDoc(ref, updatePayload);
+        try {
+          await updateDoc(ref, updatePayload);
+        } catch (err) {
+          if (isMissingDocOrPermissionError(err)) {
+            const snap = await getDoc(ref);
+            if (!snap.exists()) {
+              await setDoc(ref, createPayload);
+            } else {
+              throw err;
+            }
+          } else {
+            throw err;
+          }
+        }
       } else {
-        await setDoc(ref, {
-          ownerId: uid,
-          assetKey,
-          chunkIndex: idx,
-          totalChunks: slices.length,
-          ...(safeFileName ? { fileName: safeFileName } : {}),
-          data: slices[idx],
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+        try {
+          await setDoc(ref, createPayload);
+        } catch (err) {
+          if (isMissingDocOrPermissionError(err)) {
+            const snap = await getDoc(ref);
+            if (snap.exists()) {
+              await updateDoc(ref, updatePayload);
+            } else {
+              throw err;
+            }
+          } else {
+            throw err;
+          }
+        }
       }
+      nextChunkIds.add(chunkId);
       wroteAny = true;
     } catch (error) {
       handleFirestoreError(
@@ -276,6 +317,7 @@ export async function saveAssetChunks(
 
   for (let idx = slices.length; idx < previousChunkCount; idx++) {
     const chunkId = `${assetKey}__${idx}`;
+    if (existingChunkIds && !existingChunkIds.has(chunkId)) continue;
     const path = `users/${uid}/assetChunks/${chunkId}`;
     try {
       await deleteDoc(doc(db, 'users', uid, 'assetChunks', chunkId));
@@ -285,7 +327,7 @@ export async function saveAssetChunks(
     }
   }
 
-  return { nextChunkCount: slices.length, wroteAny };
+  return { nextChunkCount: slices.length, nextChunkIds, wroteAny };
 }
 
 /**
@@ -295,8 +337,11 @@ export async function saveAssetChunks(
 export async function loadWorkspaceFromCloud(uid: string): Promise<CloudWorkspaceData> {
   const result: CloudWorkspaceData = {
     hasWorkspace: false,
+    hasRootDoc: false,
     opdChunkCount: 0,
     existingSections: new Set<SectionId>(),
+    existingOpdChunkIndices: new Set<number>(),
+    existingAssetChunkIds: new Set<string>(),
     assets: new Map<string, string>(),
     assetChunkCounts: new Map<string, number>(),
   };
@@ -307,6 +352,7 @@ export async function loadWorkspaceFromCloud(uid: string): Promise<CloudWorkspac
     if (userSnap.exists()) {
       const data = userSnap.data();
       result.hasWorkspace = true;
+      result.hasRootDoc = true;
       if (typeof data.tahunAnggaran === 'string') result.tahunAnggaran = data.tahunAnggaran;
       if (typeof data.activeUserId === 'string') result.activeUserId = data.activeUserId;
       if (typeof data.opdChunkCount === 'number') result.opdChunkCount = data.opdChunkCount;
@@ -360,6 +406,7 @@ export async function loadWorkspaceFromCloud(uid: string): Promise<CloudWorkspac
       snap.forEach((docSnap) => {
         const d = docSnap.data();
         const idx = typeof d.chunkIndex === 'number' ? d.chunkIndex : 0;
+        result.existingOpdChunkIndices.add(idx);
         if (Array.isArray(d.items)) {
           chunkDocs.push({ index: idx, items: d.items as MasterOpd[] });
         }
@@ -384,6 +431,7 @@ export async function loadWorkspaceFromCloud(uid: string): Promise<CloudWorkspac
       result.hasWorkspace = true;
       const rawAssets: RawAssetChunkDoc[] = [];
       snap.forEach((docSnap) => {
+        result.existingAssetChunkIds.add(docSnap.id);
         const d = docSnap.data();
         if (
           typeof d.assetKey === 'string' &&
@@ -410,6 +458,76 @@ export async function loadWorkspaceFromCloud(uid: string): Promise<CloudWorkspac
   return result;
 }
 
+function isFirestoreTimestamp(value: unknown): boolean {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    typeof (value as { toMillis?: unknown }).toMillis === 'function'
+  );
+}
+
+const ALLOWED_WORKSPACE_KEYS = new Set([
+  'uid',
+  'email',
+  'displayName',
+  'tahunAnggaran',
+  'activeUserId',
+  'opdChunkCount',
+  'schemaVersion',
+  'createdAt',
+  'updatedAt',
+]);
+
+const REQUIRED_WORKSPACE_KEYS = [
+  'uid',
+  'tahunAnggaran',
+  'activeUserId',
+  'opdChunkCount',
+  'schemaVersion',
+  'createdAt',
+  'updatedAt',
+];
+
+function isValidExistingWorkspaceDoc(data: Record<string, unknown>, uid: string): boolean {
+  const keys = Object.keys(data);
+  if (keys.some((k) => !ALLOWED_WORKSPACE_KEYS.has(k))) return false;
+  if (REQUIRED_WORKSPACE_KEYS.some((k) => !(k in data))) return false;
+  if (data.uid !== uid) return false;
+  if (data.schemaVersion !== 1) return false;
+  if (!isFirestoreTimestamp(data.createdAt)) return false;
+  if (!isFirestoreTimestamp(data.updatedAt)) return false;
+  if ('email' in data && (typeof data.email !== 'string' || data.email.length > 200)) return false;
+  if (
+    'displayName' in data &&
+    (typeof data.displayName !== 'string' || data.displayName.length > 120)
+  ) {
+    return false;
+  }
+  if (
+    typeof data.tahunAnggaran !== 'string' ||
+    data.tahunAnggaran.length < 4 ||
+    data.tahunAnggaran.length > 10
+  ) {
+    return false;
+  }
+  if (
+    typeof data.activeUserId !== 'string' ||
+    data.activeUserId.length === 0 ||
+    data.activeUserId.length > 128
+  ) {
+    return false;
+  }
+  if (
+    typeof data.opdChunkCount !== 'number' ||
+    !Number.isInteger(data.opdChunkCount) ||
+    data.opdChunkCount < 0 ||
+    data.opdChunkCount > 50
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export async function saveWorkspaceMeta(
   uid: string,
   meta: {
@@ -423,9 +541,12 @@ export async function saveWorkspaceMeta(
 ): Promise<void> {
   const path = `users/${uid}`;
   const ref = doc(db, 'users', uid);
-  const safeTahun = (meta.tahunAnggaran || '2026').slice(0, 10);
-  const safeActive = (meta.activeUserId || 'usr-1').slice(0, 128);
-  const safeChunkCount = Math.max(0, Math.min(50, Math.trunc(meta.opdChunkCount)));
+  const rawTahun = String(meta.tahunAnggaran || '').trim().slice(0, 10);
+  const safeTahun = rawTahun.length >= 4 ? rawTahun : '2026';
+  const safeActive = String(meta.activeUserId || '').trim().slice(0, 128) || 'usr-1';
+  const safeChunkCount = Number.isFinite(meta.opdChunkCount)
+    ? Math.max(0, Math.min(50, Math.trunc(meta.opdChunkCount)))
+    : 0;
 
   const optional: Record<string, string> = {};
   if (meta.email && meta.email.trim()) optional.email = meta.email.trim().slice(0, 200);
@@ -433,26 +554,79 @@ export async function saveWorkspaceMeta(
     optional.displayName = meta.displayName.trim().slice(0, 120);
   }
 
+  const updatePayload = {
+    ...optional,
+    tahunAnggaran: safeTahun,
+    activeUserId: safeActive,
+    opdChunkCount: safeChunkCount,
+    updatedAt: serverTimestamp(),
+  };
+
+  const createPayload = {
+    uid,
+    ...optional,
+    tahunAnggaran: safeTahun,
+    activeUserId: safeActive,
+    opdChunkCount: safeChunkCount,
+    schemaVersion: 1,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  const migrateLegacyRootDoc = async (): Promise<void> => {
+    await deleteDoc(ref);
+    await setDoc(ref, createPayload);
+  };
+
   try {
     if (existsInCloud) {
-      await updateDoc(ref, {
-        ...optional,
-        tahunAnggaran: safeTahun,
-        activeUserId: safeActive,
-        opdChunkCount: safeChunkCount,
-        updatedAt: serverTimestamp(),
-      });
+      try {
+        await updateDoc(ref, updatePayload);
+      } catch (err) {
+        if (isMissingDocOrPermissionError(err)) {
+          const snap = await getDoc(ref);
+          if (!snap.exists()) {
+            await setDoc(ref, createPayload);
+          } else {
+            const existingData = (snap.data() || {}) as Record<string, unknown>;
+            if (!isValidExistingWorkspaceDoc(existingData, uid)) {
+              console.warn(
+                'Migrating legacy user workspace metadata doc:',
+                Object.keys(existingData)
+              );
+              await migrateLegacyRootDoc();
+            } else {
+              console.warn('Workspace metadata update rejected despite valid local schema check', {
+                existingKeys: Object.keys(existingData),
+                updateKeys: Object.keys(updatePayload),
+              });
+              throw err;
+            }
+          }
+        } else {
+          throw err;
+        }
+      }
     } else {
-      await setDoc(ref, {
-        uid,
-        ...optional,
-        tahunAnggaran: safeTahun,
-        activeUserId: safeActive,
-        opdChunkCount: safeChunkCount,
-        schemaVersion: 1,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      try {
+        await setDoc(ref, createPayload);
+      } catch (err) {
+        if (isMissingDocOrPermissionError(err)) {
+          const snap = await getDoc(ref);
+          if (snap.exists()) {
+            const existingData = (snap.data() || {}) as Record<string, unknown>;
+            if (!isValidExistingWorkspaceDoc(existingData, uid)) {
+              await migrateLegacyRootDoc();
+            } else {
+              await updateDoc(ref, updatePayload);
+            }
+          } else {
+            throw err;
+          }
+        } else {
+          throw err;
+        }
+      }
     }
   } catch (error) {
     handleFirestoreError(error, existsInCloud ? OperationType.UPDATE : OperationType.CREATE, path);
@@ -471,20 +645,48 @@ export async function saveListSection(
     sectionId === 'docTemplates'
       ? sanitizeDocTemplatesForCloud(items as DocumentTemplateConfig[])
       : stripUndefined(items.slice(0, 5000));
+  const updatePayload = {
+    items: cleanItems,
+    updatedAt: serverTimestamp(),
+  };
+  const createPayload = {
+    ownerId: uid,
+    section: sectionId,
+    items: cleanItems,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
   try {
     if (existsInCloud) {
-      await updateDoc(ref, {
-        items: cleanItems,
-        updatedAt: serverTimestamp(),
-      });
+      try {
+        await updateDoc(ref, updatePayload);
+      } catch (err) {
+        if (isMissingDocOrPermissionError(err)) {
+          const snap = await getDoc(ref);
+          if (!snap.exists()) {
+            await setDoc(ref, createPayload);
+          } else {
+            throw err;
+          }
+        } else {
+          throw err;
+        }
+      }
     } else {
-      await setDoc(ref, {
-        ownerId: uid,
-        section: sectionId,
-        items: cleanItems,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      try {
+        await setDoc(ref, createPayload);
+      } catch (err) {
+        if (isMissingDocOrPermissionError(err)) {
+          const snap = await getDoc(ref);
+          if (snap.exists()) {
+            await updateDoc(ref, updatePayload);
+          } else {
+            throw err;
+          }
+        } else {
+          throw err;
+        }
+      }
     }
   } catch (error) {
     handleFirestoreError(error, existsInCloud ? OperationType.UPDATE : OperationType.CREATE, path);
@@ -503,20 +705,48 @@ export async function saveMapSection(
     sectionId === 'settings'
       ? sanitizeSettingsForCloud(rawData as unknown as AppSettings)
       : (stripUndefined(rawData) as Record<string, unknown>);
+  const updatePayload = {
+    data: cleanData,
+    updatedAt: serverTimestamp(),
+  };
+  const createPayload = {
+    ownerId: uid,
+    section: sectionId,
+    data: cleanData,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
   try {
     if (existsInCloud) {
-      await updateDoc(ref, {
-        data: cleanData,
-        updatedAt: serverTimestamp(),
-      });
+      try {
+        await updateDoc(ref, updatePayload);
+      } catch (err) {
+        if (isMissingDocOrPermissionError(err)) {
+          const snap = await getDoc(ref);
+          if (!snap.exists()) {
+            await setDoc(ref, createPayload);
+          } else {
+            throw err;
+          }
+        } else {
+          throw err;
+        }
+      }
     } else {
-      await setDoc(ref, {
-        ownerId: uid,
-        section: sectionId,
-        data: cleanData,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      try {
+        await setDoc(ref, createPayload);
+      } catch (err) {
+        if (isMissingDocOrPermissionError(err)) {
+          const snap = await getDoc(ref);
+          if (snap.exists()) {
+            await updateDoc(ref, updatePayload);
+          } else {
+            throw err;
+          }
+        } else {
+          throw err;
+        }
+      }
     }
   } catch (error) {
     handleFirestoreError(error, existsInCloud ? OperationType.UPDATE : OperationType.CREATE, path);
@@ -527,37 +757,75 @@ export async function saveOpdChunks(
   uid: string,
   items: MasterOpd[],
   previousChunkCount: number,
-  previousChunkHashes: Map<number, string>
-): Promise<{ nextChunkCount: number; nextChunkHashes: Map<number, string>; wroteAny: boolean }> {
+  previousChunkHashes: Map<number, string>,
+  existingChunkIndices?: Set<number>
+): Promise<{
+  nextChunkCount: number;
+  nextChunkHashes: Map<number, string>;
+  nextChunkIndices: Set<number>;
+  wroteAny: boolean;
+}> {
   const chunks = chunkMasterOpd(items);
   const nextChunkHashes = new Map<number, string>();
+  const nextChunkIndices = new Set<number>();
   let wroteAny = false;
 
   for (let idx = 0; idx < chunks.length; idx++) {
     const cleanItems = stripUndefined(chunks[idx]);
     const hash = JSON.stringify(cleanItems);
     nextChunkHashes.set(idx, hash);
-    if (previousChunkHashes.get(idx) === hash && idx < previousChunkCount) {
+    nextChunkIndices.add(idx);
+    const existsInCloud = existingChunkIndices
+      ? existingChunkIndices.has(idx)
+      : idx < previousChunkCount || previousChunkHashes.has(idx);
+    if (previousChunkHashes.get(idx) === hash && existsInCloud) {
       continue;
     }
     const chunkId = `chunk_${idx}`;
     const path = `users/${uid}/opdChunks/${chunkId}`;
     const ref = doc(db, 'users', uid, 'opdChunks', chunkId);
-    const existsInCloud = idx < previousChunkCount || previousChunkHashes.has(idx);
+    const updatePayload = {
+      items: cleanItems,
+      updatedAt: serverTimestamp(),
+    };
+    const createPayload = {
+      ownerId: uid,
+      chunkIndex: idx,
+      items: cleanItems,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
     try {
       if (existsInCloud) {
-        await updateDoc(ref, {
-          items: cleanItems,
-          updatedAt: serverTimestamp(),
-        });
+        try {
+          await updateDoc(ref, updatePayload);
+        } catch (err) {
+          if (isMissingDocOrPermissionError(err)) {
+            const snap = await getDoc(ref);
+            if (!snap.exists()) {
+              await setDoc(ref, createPayload);
+            } else {
+              throw err;
+            }
+          } else {
+            throw err;
+          }
+        }
       } else {
-        await setDoc(ref, {
-          ownerId: uid,
-          chunkIndex: idx,
-          items: cleanItems,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+        try {
+          await setDoc(ref, createPayload);
+        } catch (err) {
+          if (isMissingDocOrPermissionError(err)) {
+            const snap = await getDoc(ref);
+            if (snap.exists()) {
+              await updateDoc(ref, updatePayload);
+            } else {
+              throw err;
+            }
+          } else {
+            throw err;
+          }
+        }
       }
       wroteAny = true;
     } catch (error) {
@@ -570,6 +838,7 @@ export async function saveOpdChunks(
   }
 
   for (let idx = chunks.length; idx < previousChunkCount; idx++) {
+    if (existingChunkIndices && !existingChunkIndices.has(idx)) continue;
     const chunkId = `chunk_${idx}`;
     const path = `users/${uid}/opdChunks/${chunkId}`;
     try {
@@ -580,7 +849,7 @@ export async function saveOpdChunks(
     }
   }
 
-  return { nextChunkCount: chunks.length, nextChunkHashes, wroteAny };
+  return { nextChunkCount: chunks.length, nextChunkHashes, nextChunkIndices, wroteAny };
 }
 
 export function subscribeWorkspaceUpdates(
@@ -590,9 +859,14 @@ export function subscribeWorkspaceUpdates(
     onOpdChunksUpdate: (
       items: MasterOpd[],
       chunkHashes: Map<number, string>,
-      chunkCount: number
+      chunkCount: number,
+      chunkIndices: Set<number>
     ) => void;
-    onAssetsUpdate: (assets: Map<string, string>, assetChunkCounts: Map<string, number>) => void;
+    onAssetsUpdate: (
+      assets: Map<string, string>,
+      assetChunkCounts: Map<string, number>,
+      assetChunkIds: Set<string>
+    ) => void;
     onError?: (error: unknown) => void;
   }
 ): () => void {
@@ -640,9 +914,11 @@ export function subscribeWorkspaceUpdates(
       if (snapshot.metadata.hasPendingWrites) return;
       const chunkDocs: { index: number; items: MasterOpd[] }[] = [];
       const chunkHashes = new Map<number, string>();
+      const chunkIndices = new Set<number>();
       snapshot.forEach((docSnap) => {
         const d = docSnap.data();
         const idx = typeof d.chunkIndex === 'number' ? d.chunkIndex : 0;
+        chunkIndices.add(idx);
         if (Array.isArray(d.items)) {
           const items = d.items as MasterOpd[];
           chunkDocs.push({ index: idx, items });
@@ -654,7 +930,8 @@ export function subscribeWorkspaceUpdates(
         callbacks.onOpdChunksUpdate(
           chunkDocs.flatMap((c) => c.items),
           chunkHashes,
-          chunkDocs.length
+          chunkDocs.length,
+          chunkIndices
         );
       }
     },
@@ -677,7 +954,9 @@ export function subscribeWorkspaceUpdates(
     (snapshot) => {
       if (snapshot.metadata.hasPendingWrites) return;
       const rawAssets: RawAssetChunkDoc[] = [];
+      const assetChunkIds = new Set<string>();
       snapshot.forEach((docSnap) => {
+        assetChunkIds.add(docSnap.id);
         const d = docSnap.data();
         if (
           typeof d.assetKey === 'string' &&
@@ -694,7 +973,7 @@ export function subscribeWorkspaceUpdates(
         }
       });
       const reconstructed = reconstructAssets(rawAssets);
-      callbacks.onAssetsUpdate(reconstructed.assets, reconstructed.chunkCounts);
+      callbacks.onAssetsUpdate(reconstructed.assets, reconstructed.chunkCounts, assetChunkIds);
     },
     (error) => {
       if (callbacks.onError) {

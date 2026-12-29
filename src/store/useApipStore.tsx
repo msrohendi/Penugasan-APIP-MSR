@@ -59,6 +59,12 @@ import {
   syncPangkatFromPegawai,
 } from '../utils/jabatanPangkatSync';
 import {
+  buildRoleLabel,
+  makeInitials,
+  ROLE_AVATAR_COLOR,
+  syncUserProfilesFromPegawai,
+} from '../utils/userProfilesSync';
+import {
   clearDriveTokenOnly,
   getAccessToken,
   googleSignIn,
@@ -99,6 +105,7 @@ import {
 
 const STORAGE_KEY = 'apip_sumedang_state_v1';
 const THEME_STORAGE_KEY = 'apip_sumedang_theme_v1';
+const SESSION_STORAGE_KEY = 'apip_sumedang_session_v1';
 const RECOVERY_KEY = 'apip_sumedang_opd_recovery_v1';
 const FULL_ENTITIES_SEED_KEY = 'apip_sumedang_full_entities_v1';
 const FULL_DESA_SEED_KEY = 'apip_sumedang_full_desa_v1';
@@ -226,15 +233,6 @@ function normalizeLegacyRole(raw?: string): UserRole {
   return 'Ketua Tim';
 }
 
-function buildRoleLabel(role: UserRole, irban?: IrbanCode): string {
-  if (role === 'Admin') return 'Administrator Sistem';
-  if (role === 'Inspektur') return 'Inspektur Daerah';
-  if (role === 'Pengendali Teknis') return 'Pengendali Teknis (Supervisor)';
-  if (role === 'Irban') return irban ? `Irban • ${irban}` : 'Irban';
-  if (role === 'Ketua Tim') return irban ? `Ketua Tim • ${irban}` : 'Ketua Tim';
-  return irban ? `Anggota Tim • ${irban}` : 'Anggota';
-}
-
 function normalizeUserProfiles(raw?: UserProfile[]): UserProfile[] {
   if (!Array.isArray(raw) || raw.length === 0) return USER_PROFILES;
   const normalized = raw.map((u) => {
@@ -276,26 +274,6 @@ function normalizeRolePermissions(raw?: Partial<RolePermissionMap>): RolePermiss
   }
   return result;
 }
-
-function makeInitials(name: string): string {
-  const parts = name
-    .replace(/,.*$/, '')
-    .trim()
-    .split(/\s+/)
-    .filter((p) => !/^(drs|dr|ir|h|hj|prof)\.?$/i.test(p));
-  if (parts.length === 0) return 'PG';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-}
-
-const ROLE_AVATAR_COLOR: Record<UserRole, string> = {
-  Admin: 'bg-danger text-on-danger',
-  Inspektur: 'bg-primary text-on-primary',
-  Irban: 'bg-accent-cyan text-on-accent-cyan',
-  'Pengendali Teknis': 'bg-accent-purple text-on-accent-purple',
-  'Ketua Tim': 'bg-success text-on-success',
-  Anggota: 'bg-warning text-on-warning',
-};
 
 interface PersistedState {
   assignments: AssignmentRecord[];
@@ -444,6 +422,9 @@ interface ApipContextValue {
   ) => void;
   resetDocTemplates: () => void;
   hasPermission: (perm: PermissionKey) => boolean;
+  isAuthenticated: boolean;
+  loginAsUser: (userId: string) => void;
+  logoutToLanding: () => void;
   switchUser: (userId: string) => void;
   updateRolePermissions: (role: UserRole, permissions: PermissionKey[]) => void;
   resetRolePermissions: () => void;
@@ -453,6 +434,7 @@ interface ApipContextValue {
     partial: Partial<Pick<UserProfile, 'name' | 'nip' | 'role' | 'irban'>>
   ) => void;
   deleteUserProfile: (id: string) => void;
+  syncUsersWithPegawai: () => { added: number; updated: number; removed: number };
   addAuditLog: (entry: {
     category: SystemAuditCategory;
     action: string;
@@ -657,7 +639,14 @@ function loadInitialState(): PersistedState {
           }
         }
 
-        const loadedUsers = normalizeUserProfiles(parsed.userProfiles);
+        const loadedPegawai = Array.isArray(parsed.masterPegawai)
+          ? parsed.masterPegawai
+          : INITIAL_MASTER_PEGAWAI;
+        const rawUsers = normalizeUserProfiles(parsed.userProfiles);
+        const loadedUsers = syncUserProfilesFromPegawai(rawUsers, loadedPegawai, {
+          activeUserId: parsed.activeUserId,
+          fallbackAdmin: USER_PROFILES.find((u) => u.role === 'Admin'),
+        }).next;
         const loadedRoles = normalizeRolePermissions(parsed.rolePermissions);
         const loadedDocTemplates = normalizeDocTemplates(parsed.docTemplates);
         const loadedAuditLogs = Array.isArray(parsed.auditLogs)
@@ -667,10 +656,6 @@ function loadInitialState(): PersistedState {
           parsed.activeUserId && loadedUsers.some((u) => u.id === parsed.activeUserId)
             ? parsed.activeUserId
             : loadedUsers[0].id;
-
-        const loadedPegawai = Array.isArray(parsed.masterPegawai)
-          ? parsed.masterPegawai
-          : INITIAL_MASTER_PEGAWAI;
         const basePj =
           Array.isArray(parsed.masterPenanggungJawab) &&
           parsed.masterPenanggungJawab.length > 0
@@ -720,6 +705,10 @@ function loadInitialState(): PersistedState {
   } catch {
     // Fallback to initial seed data if localStorage is unavailable or malformed
   }
+  const defaultUsers = syncUserProfilesFromPegawai(USER_PROFILES, INITIAL_MASTER_PEGAWAI, {
+    activeUserId: USER_PROFILES[0].id,
+    fallbackAdmin: USER_PROFILES.find((u) => u.role === 'Admin'),
+  }).next;
   return {
     assignments: INITIAL_ASSIGNMENTS,
     documents: INITIAL_DOCUMENTS,
@@ -731,9 +720,9 @@ function loadInitialState(): PersistedState {
     masterPangkat: INITIAL_MASTER_PANGKAT,
     settings: INITIAL_SETTINGS,
     notifications: INITIAL_NOTIFICATIONS,
-    activeUserId: USER_PROFILES[0].id,
+    activeUserId: defaultUsers[0].id,
     tahunAnggaran: INITIAL_SETTINGS.defaultTahunAnggaran,
-    userProfiles: USER_PROFILES,
+    userProfiles: defaultUsers,
     rolePermissions: { ...DEFAULT_ROLE_PERMISSIONS },
     auditLogs: INITIAL_AUDIT_LOGS,
     docTemplates: DOC_TEMPLATES.map((t) => ({ ...t })),
@@ -765,6 +754,13 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Ignore storage errors
     }
     return 'light';
+  });
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SESSION_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
   });
 
   useEffect(() => {
@@ -798,6 +794,8 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
     uid: string | null;
     existsWorkspace: boolean;
     existingSections: Set<SectionId>;
+    existingOpdChunkIndices: Set<number>;
+    existingAssetChunkIds: Set<string>;
     opdChunkCount: number;
     sectionHashes: Map<SectionId, string>;
     opdChunkHashes: Map<number, string>;
@@ -810,6 +808,8 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
     uid: null,
     existsWorkspace: false,
     existingSections: new Set<SectionId>(),
+    existingOpdChunkIndices: new Set<number>(),
+    existingAssetChunkIds: new Set<string>(),
     opdChunkCount: 0,
     sectionHashes: new Map<SectionId, string>(),
     opdChunkHashes: new Map<number, string>(),
@@ -819,6 +819,7 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
     hydrated: false,
     applyingRemote: false,
   });
+  const pushLockRef = useRef<Promise<boolean>>(Promise.resolve(true));
 
   useEffect(() => {
     try {
@@ -850,6 +851,8 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
           uid: null,
           existsWorkspace: false,
           existingSections: new Set<SectionId>(),
+          existingOpdChunkIndices: new Set<number>(),
+          existingAssetChunkIds: new Set<string>(),
           opdChunkCount: 0,
           sectionHashes: new Map<SectionId, string>(),
           opdChunkHashes: new Map<number, string>(),
@@ -982,6 +985,48 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [appendAuditEntry, showToast, state.userProfiles]
   );
 
+  const loginAsUser = useCallback(
+    (userId: string) => {
+      const target =
+        state.userProfiles.find((u) => u.id === userId) || state.userProfiles[0];
+      if (!target) return;
+      try {
+        localStorage.setItem(SESSION_STORAGE_KEY, '1');
+      } catch {
+        // Ignore storage errors
+      }
+      setState((prev) => ({
+        ...prev,
+        activeUserId: target.id,
+        auditLogs: appendAuditEntry(
+          prev,
+          {
+            category: 'Role & Akses',
+            action: 'Masuk ke Aplikasi',
+            targetRef: target.name,
+            detail: `Masuk sebagai ${target.name} (${target.roleLabel}).`,
+            irban: target.irban,
+          },
+          target
+        ),
+      }));
+      setIsAuthenticated(true);
+      setActiveRoute('dashboard');
+      showToast(`Selamat datang, ${target.name} (${target.roleLabel}).`, 'success');
+    },
+    [appendAuditEntry, showToast, state.userProfiles]
+  );
+
+  const logoutToLanding = useCallback(() => {
+    try {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setIsAuthenticated(false);
+    showToast('Anda telah keluar ke halaman login.', 'info');
+  }, [showToast]);
+
   const updateRolePermissions = useCallback(
     (role: UserRole, permissions: PermissionKey[]) => {
       const clean = Array.from(new Set(permissions));
@@ -1100,6 +1145,16 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
       id: string,
       partial: Partial<Pick<UserProfile, 'name' | 'nip' | 'role' | 'irban'>>
     ) => {
+      const targetBefore = state.userProfiles.find((u) => u.id === id);
+      if (
+        targetBefore?.role === 'Admin' &&
+        partial.role &&
+        partial.role !== 'Admin' &&
+        state.userProfiles.filter((u) => u.role === 'Admin').length <= 1
+      ) {
+        showToast('Minimal harus ada satu akun dengan role Admin.', 'danger');
+        return;
+      }
       setState((prev) => {
         const nextProfiles = prev.userProfiles.map((u) => {
           if (u.id !== id) return u;
@@ -1140,7 +1195,7 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       showToast('Data dan role pengguna berhasil diperbarui.', 'success');
     },
-    [appendAuditEntry, showToast]
+    [appendAuditEntry, showToast, state.userProfiles]
   );
 
   const deleteUserProfile = useCallback(
@@ -1154,6 +1209,13 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
       const target = state.userProfiles.find((u) => u.id === id);
+      if (
+        target?.role === 'Admin' &&
+        state.userProfiles.filter((u) => u.role === 'Admin').length <= 1
+      ) {
+        showToast('Tidak dapat menghapus satu-satunya akun Admin.', 'danger');
+        return;
+      }
       setState((prev) => ({
         ...prev,
         userProfiles: prev.userProfiles.filter((u) => u.id !== id),
@@ -1169,6 +1231,38 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
     },
     [appendAuditEntry, showToast, state.activeUserId, state.userProfiles]
   );
+
+  const syncUsersWithPegawai = useCallback(() => {
+    const result = syncUserProfilesFromPegawai(state.userProfiles, state.masterPegawai, {
+      activeUserId: state.activeUserId,
+      fallbackAdmin: USER_PROFILES.find((u) => u.role === 'Admin'),
+    });
+    const totalChanges = result.added + result.updated + result.removed;
+    if (totalChanges > 0) {
+      setState((prev) => {
+        const nextActiveId = result.next.some((u) => u.id === prev.activeUserId)
+          ? prev.activeUserId
+          : result.next[0]?.id || prev.activeUserId;
+        return {
+          ...prev,
+          userProfiles: result.next,
+          activeUserId: nextActiveId,
+          auditLogs: appendAuditEntry(prev, {
+            category: 'Role & Akses',
+            action: 'Sinkronisasi Pengguna dari Pegawai APIP',
+            detail: `Sinkronisasi selesai: ${result.added} ditambahkan, ${result.updated} diperbarui, ${result.removed} dibersihkan.`,
+          }),
+        };
+      });
+      showToast(
+        `Daftar pengguna disinkronkan dari Data Pegawai APIP (${result.added} baru, ${result.updated} diperbarui).`,
+        'success'
+      );
+    } else {
+      showToast('Daftar pengguna sudah sesuai dengan Data Pegawai APIP.', 'info');
+    }
+    return { added: result.added, updated: result.updated, removed: result.removed };
+  }, [appendAuditEntry, showToast, state.activeUserId, state.masterPegawai, state.userProfiles]);
 
   const markNotificationRead = useCallback((id: string) => {
     setState((prev) => ({
@@ -2058,6 +2152,10 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ).next,
           masterJabatan: syncJabatanFromPegawai(prev.masterJabatan, nextPegawai).next,
           masterPangkat: syncPangkatFromPegawai(prev.masterPangkat, nextPegawai).next,
+          userProfiles: syncUserProfilesFromPegawai(prev.userProfiles, nextPegawai, {
+            activeUserId: prev.activeUserId,
+            fallbackAdmin: USER_PROFILES.find((u) => u.role === 'Admin'),
+          }).next,
         };
       });
       showToast(`Pegawai "${peg.nama}" berhasil ditambahkan.`, 'success');
@@ -2078,6 +2176,10 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ).next,
           masterJabatan: syncJabatanFromPegawai(prev.masterJabatan, nextPegawai).next,
           masterPangkat: syncPangkatFromPegawai(prev.masterPangkat, nextPegawai).next,
+          userProfiles: syncUserProfilesFromPegawai(prev.userProfiles, nextPegawai, {
+            activeUserId: prev.activeUserId,
+            fallbackAdmin: USER_PROFILES.find((u) => u.role === 'Admin'),
+          }).next,
         };
       });
       showToast(`Data pegawai "${peg.nama}" berhasil diperbarui.`, 'success');
@@ -2097,16 +2199,26 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
           id: `peg-imp-${baseStamp}-${idx}`,
         }));
         added = nextList.length;
-        setState((prev) => ({
-          ...prev,
-          masterPegawai: nextList,
-          masterPenanggungJawab: syncPenanggungJawabFromPegawai(
-            prev.masterPenanggungJawab,
-            nextList
-          ).next,
-          masterJabatan: syncJabatanFromPegawai(prev.masterJabatan, nextList).next,
-          masterPangkat: syncPangkatFromPegawai(prev.masterPangkat, nextList).next,
-        }));
+        setState((prev) => {
+          const nextUsers = syncUserProfilesFromPegawai(prev.userProfiles, nextList, {
+            activeUserId: prev.activeUserId,
+            fallbackAdmin: USER_PROFILES.find((u) => u.role === 'Admin'),
+          }).next;
+          return {
+            ...prev,
+            masterPegawai: nextList,
+            masterPenanggungJawab: syncPenanggungJawabFromPegawai(
+              prev.masterPenanggungJawab,
+              nextList
+            ).next,
+            masterJabatan: syncJabatanFromPegawai(prev.masterJabatan, nextList).next,
+            masterPangkat: syncPangkatFromPegawai(prev.masterPangkat, nextList).next,
+            userProfiles: nextUsers,
+            activeUserId: nextUsers.some((u) => u.id === prev.activeUserId)
+              ? prev.activeUserId
+              : nextUsers[0]?.id || prev.activeUserId,
+          };
+        });
       } else {
         const existingCopy = [...state.masterPegawai];
         items.forEach((item, idx) => {
@@ -2131,6 +2243,10 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ).next,
           masterJabatan: syncJabatanFromPegawai(prev.masterJabatan, existingCopy).next,
           masterPangkat: syncPangkatFromPegawai(prev.masterPangkat, existingCopy).next,
+          userProfiles: syncUserProfilesFromPegawai(prev.userProfiles, existingCopy, {
+            activeUserId: prev.activeUserId,
+            fallbackAdmin: USER_PROFILES.find((u) => u.role === 'Admin'),
+          }).next,
         }));
       }
 
@@ -2157,16 +2273,31 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
           prev.masterPenanggungJawab,
           nextPegawai
         ).next,
+        userProfiles: syncUserProfilesFromPegawai(prev.userProfiles, nextPegawai, {
+          activeUserId: prev.activeUserId,
+          fallbackAdmin: USER_PROFILES.find((u) => u.role === 'Admin'),
+        }).next,
       };
     });
   }, []);
 
   const deleteMasterPegawai = useCallback(
     (id: string) => {
-      setState((prev) => ({
-        ...prev,
-        masterPegawai: prev.masterPegawai.filter((p) => p.id !== id),
-      }));
+      setState((prev) => {
+        const nextPegawai = prev.masterPegawai.filter((p) => p.id !== id);
+        const nextUsers = syncUserProfilesFromPegawai(prev.userProfiles, nextPegawai, {
+          activeUserId: prev.activeUserId,
+          fallbackAdmin: USER_PROFILES.find((u) => u.role === 'Admin'),
+        }).next;
+        return {
+          ...prev,
+          masterPegawai: nextPegawai,
+          userProfiles: nextUsers,
+          activeUserId: nextUsers.some((u) => u.id === prev.activeUserId)
+            ? prev.activeUserId
+            : nextUsers[0]?.id || prev.activeUserId,
+        };
+      });
       showToast('Data pegawai berhasil dihapus.', 'info');
     },
     [showToast]
@@ -2647,7 +2778,14 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const nextNotifications = Array.isArray(rawData.notifications)
         ? rawData.notifications
         : [];
-      const nextUserProfiles = normalizeUserProfiles(rawData.userProfiles);
+      const nextUserProfiles = syncUserProfilesFromPegawai(
+        normalizeUserProfiles(rawData.userProfiles),
+        nextMasterPegawai,
+        {
+          activeUserId: state.activeUserId,
+          fallbackAdmin: USER_PROFILES.find((u) => u.role === 'Admin'),
+        }
+      ).next;
       const nextRolePermissions = normalizeRolePermissions(rawData.rolePermissions);
       const nextAuditLogs = Array.isArray(rawData.auditLogs)
         ? rawData.auditLogs.slice(0, MAX_AUDIT_LOGS)
@@ -2704,6 +2842,10 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const resetAllData = useCallback(() => {
     localStorage.removeItem(STORAGE_KEY);
+    const defaultUsers = syncUserProfilesFromPegawai(USER_PROFILES, INITIAL_MASTER_PEGAWAI, {
+      activeUserId: USER_PROFILES[0].id,
+      fallbackAdmin: USER_PROFILES.find((u) => u.role === 'Admin'),
+    }).next;
     setState({
       assignments: INITIAL_ASSIGNMENTS,
       documents: INITIAL_DOCUMENTS,
@@ -2715,9 +2857,9 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
       masterPangkat: INITIAL_MASTER_PANGKAT,
       settings: INITIAL_SETTINGS,
       notifications: INITIAL_NOTIFICATIONS,
-      activeUserId: USER_PROFILES[0].id,
+      activeUserId: defaultUsers[0].id,
       tahunAnggaran: INITIAL_SETTINGS.defaultTahunAnggaran,
-      userProfiles: USER_PROFILES,
+      userProfiles: defaultUsers,
       rolePermissions: { ...DEFAULT_ROLE_PERMISSIONS },
       auditLogs: INITIAL_AUDIT_LOGS,
       docTemplates: DOC_TEMPLATES.map((t) => ({ ...t })),
@@ -2859,122 +3001,142 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [showToast]);
 
   const pushStateToCloud = useCallback(
-    async (user: User, snapshot: PersistedState, forceAll = false): Promise<boolean> => {
-      const meta = cloudMetaRef.current;
-      if (meta.uid !== user.uid) return false;
-      let wroteAny = false;
-      setCloudSyncing(true);
-      setCloudError(null);
+    (user: User, snapshot: PersistedState, forceAll = false): Promise<boolean> => {
+      const runPush = async (): Promise<boolean> => {
+        const meta = cloudMetaRef.current;
+        if (meta.uid !== user.uid) return false;
+        let wroteAny = false;
+        setCloudSyncing(true);
+        setCloudError(null);
 
-      try {
-        // 1. Save changed list sections
-        for (const sectionId of LIST_SECTION_IDS) {
-          const items = snapshot[sectionId] as unknown[];
-          const comparableItems =
-            sectionId === 'docTemplates'
-              ? sanitizeDocTemplatesForCloud(items as DocumentTemplateConfig[])
-              : stripUndefined(items);
-          const hash = JSON.stringify(comparableItems);
-          if (!forceAll && meta.sectionHashes.get(sectionId) === hash && meta.existingSections.has(sectionId)) {
-            continue;
+        try {
+          // 1. Save changed list sections
+          for (const sectionId of LIST_SECTION_IDS) {
+            const items = snapshot[sectionId] as unknown[];
+            const comparableItems =
+              sectionId === 'docTemplates'
+                ? sanitizeDocTemplatesForCloud(items as DocumentTemplateConfig[])
+                : stripUndefined(items);
+            const hash = JSON.stringify(comparableItems);
+            if (!forceAll && meta.sectionHashes.get(sectionId) === hash && meta.existingSections.has(sectionId)) {
+              continue;
+            }
+            await saveListSection(user.uid, sectionId, items, meta.existingSections.has(sectionId));
+            meta.existingSections.add(sectionId);
+            meta.sectionHashes.set(sectionId, hash);
+            wroteAny = true;
           }
-          await saveListSection(user.uid, sectionId, items, meta.existingSections.has(sectionId));
-          meta.existingSections.add(sectionId);
-          meta.sectionHashes.set(sectionId, hash);
-          wroteAny = true;
-        }
 
-        // 2. Save changed map sections (settings & rolePermissions)
-        for (const mapId of MAP_SECTION_IDS) {
-          const dataObj = snapshot[mapId] as unknown as Record<string, unknown>;
-          const comparableData =
-            mapId === 'settings'
-              ? sanitizeSettingsForCloud(dataObj as unknown as AppSettings)
-              : stripUndefined(dataObj);
-          const hash = JSON.stringify(comparableData);
-          if (!forceAll && meta.sectionHashes.get(mapId) === hash && meta.existingSections.has(mapId)) {
-            continue;
+          // 2. Save changed map sections (settings & rolePermissions)
+          for (const mapId of MAP_SECTION_IDS) {
+            const dataObj = snapshot[mapId] as unknown as Record<string, unknown>;
+            const comparableData =
+              mapId === 'settings'
+                ? sanitizeSettingsForCloud(dataObj as unknown as AppSettings)
+                : stripUndefined(dataObj);
+            const hash = JSON.stringify(comparableData);
+            if (!forceAll && meta.sectionHashes.get(mapId) === hash && meta.existingSections.has(mapId)) {
+              continue;
+            }
+            await saveMapSection(user.uid, mapId, dataObj, meta.existingSections.has(mapId));
+            meta.existingSections.add(mapId);
+            meta.sectionHashes.set(mapId, hash);
+            wroteAny = true;
           }
-          await saveMapSection(user.uid, mapId, dataObj, meta.existingSections.has(mapId));
-          meta.existingSections.add(mapId);
-          meta.sectionHashes.set(mapId, hash);
-          wroteAny = true;
-        }
 
-        // 3. Save changed chunked masterOpd
-        const chunkRes = await saveOpdChunks(
-          user.uid,
-          snapshot.masterOpd,
-          meta.opdChunkCount,
-          forceAll ? new Map<number, string>() : meta.opdChunkHashes
-        );
-        meta.opdChunkCount = chunkRes.nextChunkCount;
-        meta.opdChunkHashes = chunkRes.nextChunkHashes;
-        if (chunkRes.wroteAny) wroteAny = true;
-
-        // 3B. Save changed chunked binary assets (KOP Dinas, Logo Aplikasi, Dokumen Template)
-        const desiredAssets: { key: string; dataUrl?: string; fileName?: string }[] = [
-          {
-            key: KOP_ASSET_KEY,
-            dataUrl: snapshot.settings.kopDinasDataUrl,
-            fileName: snapshot.settings.kopDinasFileName,
-          },
-          {
-            key: LOGO_ASSET_KEY,
-            dataUrl: snapshot.settings.logoAplikasiDataUrl,
-            fileName: snapshot.settings.logoAplikasiFileName,
-          },
-          ...snapshot.docTemplates.map((tpl) => ({
-            key: getTemplateAssetKey(tpl.index),
-            dataUrl: tpl.customFileDataUrl,
-            fileName: tpl.customFileName,
-          })),
-        ];
-
-        for (const asset of desiredAssets) {
-          const fp = computeAssetFingerprint(asset.dataUrl);
-          const prevFp = meta.assetHashes.get(asset.key) || '';
-          const prevCount = meta.assetChunkCounts.get(asset.key) || 0;
-          if (!forceAll && prevFp === fp && (!fp || prevCount > 0)) {
-            continue;
-          }
-          const res = await saveAssetChunks(user.uid, asset.key, asset.dataUrl, asset.fileName, prevCount);
-          meta.assetChunkCounts.set(asset.key, res.nextChunkCount);
-          meta.assetHashes.set(asset.key, fp);
-          if (res.wroteAny) wroteAny = true;
-        }
-
-        // 4. Save workspace metadata if changed or new
-        const metaHash = `${snapshot.tahunAnggaran}|${snapshot.activeUserId}|${meta.opdChunkCount}|${user.email || ''}|${user.displayName || ''}`;
-        if (forceAll || !meta.existsWorkspace || meta.metaHash !== metaHash) {
-          await saveWorkspaceMeta(
+          // 3. Save changed chunked masterOpd
+          const chunkRes = await saveOpdChunks(
             user.uid,
-            {
-              email: user.email,
-              displayName: user.displayName,
-              tahunAnggaran: String(snapshot.tahunAnggaran),
-              activeUserId: snapshot.activeUserId,
-              opdChunkCount: meta.opdChunkCount,
-            },
-            meta.existsWorkspace
+            snapshot.masterOpd,
+            meta.opdChunkCount,
+            forceAll ? new Map<number, string>() : meta.opdChunkHashes,
+            meta.existingOpdChunkIndices
           );
-          meta.existsWorkspace = true;
-          meta.metaHash = metaHash;
-          wroteAny = true;
-        }
+          meta.opdChunkCount = chunkRes.nextChunkCount;
+          meta.opdChunkHashes = chunkRes.nextChunkHashes;
+          meta.existingOpdChunkIndices = chunkRes.nextChunkIndices;
+          if (chunkRes.wroteAny) wroteAny = true;
 
-        if (wroteAny || forceAll) {
-          setCloudLastSyncedAt(new Date().toISOString());
+          // 3B. Save changed chunked binary assets (KOP Dinas, Logo Aplikasi, Dokumen Template)
+          const desiredAssets: { key: string; dataUrl?: string; fileName?: string }[] = [
+            {
+              key: KOP_ASSET_KEY,
+              dataUrl: snapshot.settings.kopDinasDataUrl,
+              fileName: snapshot.settings.kopDinasFileName,
+            },
+            {
+              key: LOGO_ASSET_KEY,
+              dataUrl: snapshot.settings.logoAplikasiDataUrl,
+              fileName: snapshot.settings.logoAplikasiFileName,
+            },
+            ...snapshot.docTemplates.map((tpl) => ({
+              key: getTemplateAssetKey(tpl.index),
+              dataUrl: tpl.customFileDataUrl,
+              fileName: tpl.customFileName,
+            })),
+          ];
+
+          for (const asset of desiredAssets) {
+            const fp = computeAssetFingerprint(asset.dataUrl);
+            const prevFp = meta.assetHashes.get(asset.key) || '';
+            const prevCount = meta.assetChunkCounts.get(asset.key) || 0;
+            if (!forceAll && prevFp === fp && (!fp || prevCount > 0)) {
+              continue;
+            }
+            const res = await saveAssetChunks(
+              user.uid,
+              asset.key,
+              asset.dataUrl,
+              asset.fileName,
+              prevCount,
+              meta.existingAssetChunkIds
+            );
+            const prefix = `${asset.key}__`;
+            Array.from(meta.existingAssetChunkIds).forEach((id) => {
+              if (id.startsWith(prefix)) meta.existingAssetChunkIds.delete(id);
+            });
+            res.nextChunkIds.forEach((id) => meta.existingAssetChunkIds.add(id));
+            meta.assetChunkCounts.set(asset.key, res.nextChunkCount);
+            meta.assetHashes.set(asset.key, fp);
+            if (res.wroteAny) wroteAny = true;
+          }
+
+          // 4. Save workspace metadata if changed or new
+          const metaHash = `${snapshot.tahunAnggaran}|${snapshot.activeUserId}|${meta.opdChunkCount}|${user.email || ''}|${user.displayName || ''}`;
+          if (forceAll || !meta.existsWorkspace || meta.metaHash !== metaHash) {
+            await saveWorkspaceMeta(
+              user.uid,
+              {
+                email: user.email,
+                displayName: user.displayName,
+                tahunAnggaran: String(snapshot.tahunAnggaran),
+                activeUserId: snapshot.activeUserId,
+                opdChunkCount: meta.opdChunkCount,
+              },
+              meta.existsWorkspace
+            );
+            meta.existsWorkspace = true;
+            meta.metaHash = metaHash;
+            wroteAny = true;
+          }
+
+          if (wroteAny || forceAll) {
+            setCloudLastSyncedAt(new Date().toISOString());
+          }
+          setCloudSynced(true);
+          return true;
+        } catch (err) {
+          console.error('Cloud sync write error:', err);
+          setCloudError('Gagal menyinkronkan perubahan ke penyimpanan cloud. Perubahan tetap tersimpan lokal.');
+          return false;
+        } finally {
+          setCloudSyncing(false);
         }
-        setCloudSynced(true);
-        return true;
-      } catch (err) {
-        console.error('Cloud sync write error:', err);
-        setCloudError('Gagal menyinkronkan perubahan ke penyimpanan cloud. Perubahan tetap tersimpan lokal.');
-        return false;
-      } finally {
-        setCloudSyncing(false);
-      }
+      };
+
+      const queued = pushLockRef.current.then(runPush, runPush);
+      pushLockRef.current = queued;
+      return queued;
     },
     []
   );
@@ -2993,6 +3155,8 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
         uid,
         existsWorkspace: false,
         existingSections: new Set<SectionId>(),
+        existingOpdChunkIndices: new Set<number>(),
+        existingAssetChunkIds: new Set<string>(),
         opdChunkCount: 0,
         sectionHashes: new Map<SectionId, string>(),
         opdChunkHashes: new Map<number, string>(),
@@ -3008,8 +3172,10 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (cancelled) return;
 
         const meta = cloudMetaRef.current;
-        meta.existsWorkspace = remote.hasWorkspace;
+        meta.existsWorkspace = remote.hasRootDoc;
         meta.existingSections = new Set<SectionId>(remote.existingSections);
+        meta.existingOpdChunkIndices = new Set<number>(remote.existingOpdChunkIndices);
+        meta.existingAssetChunkIds = new Set<string>(remote.existingAssetChunkIds);
         meta.opdChunkCount = remote.opdChunkCount;
         meta.assetChunkCounts = new Map<string, number>(remote.assetChunkCounts);
         remote.assets.forEach((dataUrl, key) => {
@@ -3078,9 +3244,13 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 logoAplikasiDataUrl: resolvedLogoDataUrl,
               };
           const nextSettings = normalizeSettings(mergedSettingsRaw);
-          const nextUsers = remote.userProfiles
+          const baseUsers = remote.userProfiles
             ? normalizeUserProfiles(remote.userProfiles)
             : local.userProfiles;
+          const nextUsers = syncUserProfilesFromPegawai(baseUsers, nextPegawai, {
+            activeUserId: remote.activeUserId || local.activeUserId,
+            fallbackAdmin: USER_PROFILES.find((u) => u.role === 'Admin'),
+          }).next;
           const nextRoles = remote.rolePermissions
             ? normalizeRolePermissions(remote.rolePermissions)
             : local.rolePermissions;
@@ -3184,7 +3354,7 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setCloudSynced(true);
           setCloudLastSyncedAt(new Date().toISOString());
 
-          if (hasUnmigratedLocalAsset && !cancelled) {
+          if ((hasUnmigratedLocalAsset || !remote.hasRootDoc) && !cancelled) {
             void pushStateToCloud(cloudUser, nextState, false);
           }
         } else {
@@ -3249,10 +3419,28 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     ),
                   };
                 }
+                if (sectionId === 'masterPegawai') {
+                  const incomingPegawai = payload as MasterPegawai[];
+                  return {
+                    ...prev,
+                    masterPegawai: incomingPegawai,
+                    userProfiles: syncUserProfilesFromPegawai(prev.userProfiles, incomingPegawai, {
+                      activeUserId: prev.activeUserId,
+                      fallbackAdmin: USER_PROFILES.find((u) => u.role === 'Admin'),
+                    }).next,
+                  };
+                }
                 if (sectionId === 'userProfiles') {
                   return {
                     ...prev,
-                    userProfiles: normalizeUserProfiles(payload as UserProfile[]),
+                    userProfiles: syncUserProfilesFromPegawai(
+                      normalizeUserProfiles(payload as UserProfile[]),
+                      prev.masterPegawai,
+                      {
+                        activeUserId: prev.activeUserId,
+                        fallbackAdmin: USER_PROFILES.find((u) => u.role === 'Admin'),
+                      }
+                    ).next,
                   };
                 }
                 if (sectionId === 'docTemplates') {
@@ -3288,9 +3476,10 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }, 0);
             setCloudLastSyncedAt(new Date().toISOString());
           },
-          onOpdChunksUpdate: (items, chunkHashes, chunkCount) => {
+          onOpdChunksUpdate: (items, chunkHashes, chunkCount, chunkIndices) => {
             const currentMeta = cloudMetaRef.current;
             if (currentMeta.uid !== uid || !currentMeta.hydrated) return;
+            currentMeta.existingOpdChunkIndices = new Set<number>(chunkIndices);
             let changed = chunkCount !== currentMeta.opdChunkCount;
             if (!changed) {
               chunkHashes.forEach((hash, idx) => {
@@ -3310,9 +3499,10 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }, 0);
             setCloudLastSyncedAt(new Date().toISOString());
           },
-          onAssetsUpdate: (assets, assetChunkCounts) => {
+          onAssetsUpdate: (assets, assetChunkCounts, assetChunkIds) => {
             const currentMeta = cloudMetaRef.current;
             if (currentMeta.uid !== uid || !currentMeta.hydrated) return;
+            currentMeta.existingAssetChunkIds = new Set<string>(assetChunkIds);
 
             let changed = false;
             const nextFingerprints = new Map<string, string>();
@@ -3670,12 +3860,16 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
     updateDocTemplate,
     resetDocTemplates,
     hasPermission,
+    isAuthenticated,
+    loginAsUser,
+    logoutToLanding,
     switchUser,
     updateRolePermissions,
     resetRolePermissions,
     addUserProfile,
     updateUserProfile,
     deleteUserProfile,
+    syncUsersWithPegawai,
     addAuditLog,
     assignments: state.assignments,
     documents: state.documents,
