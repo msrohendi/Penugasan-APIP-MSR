@@ -2984,7 +2984,7 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ? err.message
           : 'Gagal menghubungkan Google Drive. Pastikan pop-up diizinkan.';
       setDriveError(message);
-      showToast('Koneksi Google Drive dibatalkan atau gagal.', 'danger');
+      showToast(message, 'danger');
       return false;
     } finally {
       setDriveLoading(false);
@@ -3606,8 +3606,12 @@ export const ApipProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return true;
     } catch (err) {
       console.error('Cloud sign-in error:', err);
-      setCloudError('Login Google dibatalkan atau gagal. Pastikan pop-up browser diizinkan.');
-      showToast('Gagal mengaktifkan Sinkronisasi Cloud.', 'danger');
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Login Google dibatalkan atau gagal. Pastikan pop-up browser diizinkan.';
+      setCloudError(message);
+      showToast(message, 'danger');
       return false;
     } finally {
       setCloudSyncing(false);
